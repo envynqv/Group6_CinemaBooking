@@ -1,0 +1,38 @@
+.checkout > .panel {
+  min-width: 0;
+}
+
+.checkout .seat-scroll:focus-visible {
+  outline: 3px solid #fdba74;
+  outline-offset: 2px;
+}
+
+.checkout .seat-row {
+  width: max-content;
+  min-width: 100%;
+}
+
+.checkout .seat {
+  width: 30px;
+  height: 30px;
+}
+
+.checkout .seat:disabled {
+  opacity: 1;
+}
+
+.checkout .seat.held,
+.checkout .seat.sold {
+  color: #fff;
+  border-style: dashed;
+}
+
+.checkout-contact-field .field:has([aria-invalid="true"]) {
+  margin-bottom: 4px;
+}
+
+@media (max-width: 420px) {
+  .checkout .btn {
+    width: 100%;
+  }
+}
