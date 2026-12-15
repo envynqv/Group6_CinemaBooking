@@ -1,0 +1,13 @@
+import { z } from 'zod';
+export const id = z.string().uuid();
+export const email = z.string().trim().email().max(254).transform(v=>v.toLowerCase());
+export const credentials = z.object({email,password:z.string().min(8).max(72)});
+export const registration = credentials.extend({name:z.string().trim().min(2).max(100)});
+export const contact = z.object({name:z.string().trim().min(2).max(100),email,phone:z.string().regex(/^\+?[0-9]{9,15}$/)});
+export const seatSelection = z.object({showtimeId:id,seatIds:z.array(id).min(1).max(8).refine(a=>new Set(a).size===a.length,'Ghế trùng')});
+export const bookingInput = z.object({holdId:id,contact,combos:z.array(z.object({id,quantity:z.number().int().min(1).max(10)})).max(10).default([])});
+export const paymentInput = z.object({outcome:z.enum(['success','failure'])});
+export const pageInput = z.object({page:z.coerce.number().int().min(1).default(1),pageSize:z.coerce.number().int().min(1).max(100).default(20)});
+export {seatPrice,bookingReducer} from './domain.js';
+export const money=v=>new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'}).format(v);
+export const dateTime=v=>new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short',timeZone:'Asia/Ho_Chi_Minh'}).format(new Date(v));

@@ -1,0 +1,24 @@
+{
+  "name": "cinema-booking",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "services/*",
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit.test.js",
+    "dev": "npm run dev -w @cinema/web",
+    "build": "npm run build -w @cinema/web",
+    "test:native": "node --test tests/native.test.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.0",
+    "supertest": "^7.1.0",
+    "@playwright/test": "^1.51.0",
+    "@vitest/coverage-v8": "^3.2.0"
+  }
+}

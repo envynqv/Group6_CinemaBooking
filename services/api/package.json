@@ -1,0 +1,26 @@
+{
+  "name": "@cinema/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "knex": "^3.1.0",
+    "pg": "^8.13.0",
+    "pino": "^9.6.0",
+    "pino-http": "^10.4.0",
+    "helmet": "^8.1.0",
+    "zod": "^4.0.0",
+    "@cinema/shared": "*",
+    "swagger-ui-express": "^5.0.1",
+    "@asteasolutions/zod-to-openapi": "^8.0.0",
+    "jose": "^6.0.0",
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.5",
+    "cookie-parser": "^1.4.7",
+    "express-rate-limit": "^7.5.0",
+    "compression": "^1.8.0"
+  }
+}
