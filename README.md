@@ -7,10 +7,10 @@
 
 | Thành viên | MSSV | GitHub | Phạm vi phụ trách |
 |---|---|---|---|
-| [Họ tên A] | [MSSV] | [URL] | Tài khoản, phân quyền, hạ tầng |
-| [Họ tên B] | [MSSV] | [URL] | Danh mục phim, rạp, suất chiếu |
-| [Họ tên C] | [MSSV] | [URL] | Đặt vé, giữ ghế, checkout |
-| [Họ tên D] | [MSSV] | [URL] | Thanh toán, email QR, vận hành |
+| Trịnh Minh Phong | 24127102 | https://github.com/danchoidatcang | Tài khoản, phân quyền, hạ tầng |
+| Dương Phan Thiên Tú | 24127141 | https://github.com/24127141 | Danh mục phim, rạp, suất chiếu |
+| Bùi Nguyễn Đăng Khoa | 24127421 | https://github.com/buikhoa130406 | Đặt vé, giữ ghế, checkout |
+| Nguyễn Quang Vinh | 24127591 | https://github.com/envynqv | Thanh toán, email QR, vận hành |
 
 ## Công nghệ và kiến trúc
 
@@ -115,12 +115,12 @@ npx playwright test
 
 Bộ test integration tạo giữ ghế/đặt chỗ, không chạy trên dữ liệu thật. Chạy `npx vitest run --coverage` để xem độ bao phủ, không được khai báo đạt 60% nếu chưa đo. CI đã được viết nhưng chưa thực thi; cần điều chỉnh theo kết quả thực tế và mở rộng tests theo đề bài.
 
-## 5. Phân công theo Excel
+## 5. Phân công
 
-- A: `auth.js`, `index.js` của API, `context.jsx`, `account.jsx`, Docker, CI, security.
-- B: `db.js`, `catalog.js`, `public.jsx`, quản trị danh mục, lịch chiếu.
-- C: `booking.js`, `booking.jsx` (Book/SeatMap), `shared/domain.js`, checkout.
-- D: payment/notification, Payment/Lookup, operations, email, QR, thống kê, SSR.
+- Trịnh Minh Phong: `auth.js`, `index.js` của API, `context.jsx`, `account.jsx`, Docker, CI, security.
+- Dương Phan Thiên Tú: `db.js`, `catalog.js`, `public.jsx`, quản trị danh mục, lịch chiếu.
+- Bùi Nguyễn Anh Khoa: `booking.js`, `booking.jsx` (Book/SeatMap), `shared/domain.js`, checkout.
+- Nguyễn Quang Vinh: payment/notification, Payment/Lookup, operations, email, QR, thống kê, SSR.
 
 Các thành viên nên tạo nhánh `feature/auth`, `feature/catalog`, `feature/booking`, `feature/payment` từ main, tự kiểm tra và tạo PR thật. Không tạo lịch sử commit giả. Xem `docs/REQUIREMENTS.md` và `docs/ARCHITECTURE.md` để tiếp tục theo từng tuần.
 
