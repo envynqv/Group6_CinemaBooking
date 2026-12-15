@@ -3,7 +3,6 @@
 
 - Mã nhóm: Nhóm 06
 - Môn học: Phát triển Ứng dụng Web
-- Hạn nộp: 25/12/2026
 
 | Thành viên | MSSV | GitHub | Phạm vi phụ trách |
 |---|---|---|---|
