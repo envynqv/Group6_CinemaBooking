@@ -36,7 +36,7 @@ erDiagram
   USERS ||--o{ REFRESH_TOKENS : authenticates
 ```
 
-`seat_claims` có PK (showtime_id, seat_id) chống bán trùng. Tạo hold trong transaction, khóa hàng showtime để tránh tranh chấp cùng suất. Tạo booking khóa hold; hold_id UNIQUE để chống tạo booking trùng. Giá tính trên dữ liệu DB; thông tin item chụp vào JSONB tại thời điểm đặt chỗ. `webhook_events.id` UNIQUE để xử lý trùng. `notification_outbox` ghi cùng transaction xác nhận booking và worker retry gửi mail. Đây là nền tảng, chưa bảo đảm exactly-once SMTP, chưa có cơ chế đối soát thanh toán bền vững khi crash giữa hai DB.
+`seat_claims` có PK (showtime_id, seat_id) chống bán trùng. Tạo hold trong transaction, khóa theo chủ giữ ghế để giới hạn lượt giữ trên nhiều suất và khóa hàng showtime trước khi cấp ghế. Đổi ghế và tạo booking cùng khóa hàng hold. `bookings.hold_id` là UNIQUE để chống tạo booking trùng. Giá tính trên dữ liệu DB và các item lưu vào JSONB tại thời điểm đặt chỗ. `webhook_events.id` UNIQUE để xử lý trùng. `notification_outbox` ghi cùng transaction xác nhận booking và worker retry gửi mail. Đây là nền tảng, chưa bảo đảm exactly-once SMTP, chưa có cơ chế đối soát thanh toán bền vững khi crash giữa hai DB.
 
 ## 3. Hợp đồng C–D (theo Excel)
 
@@ -59,8 +59,23 @@ Khi hết hạn, Core nhả ghế; Payment từ chối phiên quá hạn. Cần 
 - TanStack Query: dữ liệu phim, suất, ghế polling 3 giây, booking, báo cáo.
 - Context + reducer: showtimeId, seats, hold, combos; UI dispatch action, reducer trả state mới.
 - AuthContext: user/session; access token giữ bộ nhớ JS; refresh cookie HttpOnly.
-- Local state: lỗi, loading, countdown, input tra cứu; react-hook-form + Zod cho checkout/login.
+- Local state: lỗi, loading, countdown, input tra cứu. React Hook Form và Zod quản lý dữ liệu liên hệ ở checkout và dữ liệu đăng nhập.
 - Guest token ngẫu nhiên trong localStorage dùng để chứng minh sở hữu booking trong cùng trình duyệt, không phải access token.
+
+### Luồng giao diện đặt vé
+
+```text
+Layout
+├── /movies/:id → Movie → chọn suất chiếu
+├── /book/:id → Book → BookingPage
+│   ├── SeatMap
+│   ├── Chọn số lượng combo
+│   └── CheckoutContact
+├── /payment/:id → Payment
+└── /lookup → Lookup
+```
+
+`BookingPage` dispatch lựa chọn ghế và combo vào reducer qua Context. API trả ID và thời hạn giữ ghế. Context lưu giữ ghế; TanStack Query cập nhật sơ đồ mỗi 3 giây. Khi đổi ghế, giao diện trả lượt giữ, tải lại sơ đồ và giữ form liên hệ cùng các combo đang chọn. Khi server báo tổng tiền đã đổi, giao diện lấy lại giá và để khách kiểm tra trước khi gửi lại. Trang chọn ghế, thanh toán và tra cứu tải theo route. Xem [API và hướng dẫn kiểm thử booking](../services/api/BOOKING.md).
 
 ## 5. Bảo mật S2S
 
