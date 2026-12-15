@@ -122,8 +122,6 @@ Bộ test integration tạo giữ ghế/đặt chỗ, không chạy trên dữ l
 - Bùi Nguyễn Anh Khoa: `booking.js`, `booking.jsx` (Book/SeatMap), `shared/domain.js`, checkout.
 - Nguyễn Quang Vinh: payment/notification, Payment/Lookup, operations, email, QR, thống kê, SSR.
 
-Các thành viên nên tạo nhánh `feature/auth`, `feature/catalog`, `feature/booking`, `feature/payment` từ main, tự kiểm tra và tạo PR thật. Không tạo lịch sử commit giả. Xem `docs/REQUIREMENTS.md` và `docs/ARCHITECTURE.md` để tiếp tục theo từng tuần.
-
 ## 6. Giới hạn và quyết định thiết kế
 
 - Sử dụng React Router 7 Data Router làm lựa chọn nền tảng; đề ghi Router 8, chưa xác minh phiên bản đó. Cần hỏi GV nếu bắt buộc đúng phiên bản. Tailwind 4 và component tự viết theo mô hình shadcn, chưa cài bộ component shadcn chính thức.
