@@ -1,8 +1,34 @@
 # CINEMA. — Cinema Ticket Booking System
+**Trạng thái:** MVP đang hoàn thiện và nghiệm thu. Website đã được chạy local theo thông tin của nhóm; kết quả kiểm thử toàn hệ thống, coverage và triển khai cloud cần được cập nhật sau khi xác minh. Không đưa dữ liệu cá nhân thật hoặc khóa production vào bản demo.
 
-Bản triển khai nền tảng cho đồ án 5 tuần (4 thành viên, 160 giờ), dựa trên đề bài và Excel `Ke_hoach_5_tuan_Cinema_Booking (1).xlsx`.
+- Mã nhóm: Nhóm 06
+- Môn học: Phát triển Ứng dụng Web
+- Hạn nộp: 25/12/2026
 
-**Trạng thái:** mã nguồn MVP, chưa xác nhận chạy toàn bộ bằng Docker/DB thật. Không phải bản đã nghiệm thu. Không đưa dữ liệu cá nhân thật hoặc khóa production vào bản demo.
+| Thành viên | MSSV | GitHub | Phạm vi phụ trách |
+|---|---|---|---|
+| [Họ tên A] | [MSSV] | [URL] | Tài khoản, phân quyền, hạ tầng |
+| [Họ tên B] | [MSSV] | [URL] | Danh mục phim, rạp, suất chiếu |
+| [Họ tên C] | [MSSV] | [URL] | Đặt vé, giữ ghế, checkout |
+| [Họ tên D] | [MSSV] | [URL] | Thanh toán, email QR, vận hành |
+
+## Công nghệ và kiến trúc
+
+React 19, Vite, React Router Data Router, TanStack Query, Context/useReducer, Tailwind CSS 4, React Hook Form và Zod; Node.js 22, Express 5, PostgreSQL 17, Knex, OpenAPI, Docker Compose; Nodemailer, Mailpit và qrcode; Vitest, Supertest và Playwright.
+
+```mermaid
+flowchart TD
+    WEB[React SPA] -->|REST / JWT| API[Core API]
+    API -->|API key| PAY[Payment service]
+    PAY -->|HMAC webhook| API
+    API -->|Service token| NOTIF[Notification service]
+    API --> COREDB[(Core DB)]
+    PAY --> PAYDB[(Payment DB)]
+    NOTIF --> NOTIFDB[(Notification DB)]
+    NOTIF --> MAIL[Mailpit / SMTP]
+```
+
+Xem [kiến trúc và thiết kế](docs/ARCHITECTURE.md) và [đối chiếu yêu cầu](docs/REQUIREMENTS.md).
 
 ## 1. Chạy trên Windows / VS Code
 
@@ -12,6 +38,8 @@ Cài Node.js 22 LTS, Docker Desktop (WSL2) và Git. Mở thư mục `cinema-book
 node scripts/setup-env.mjs
 docker compose up --build
 ```
+
+Chỉ chạy script tạo cấu hình khi chưa có `.env`. Khi chạy lại, dùng `docker compose up -d`; nếu đã sửa code, dùng `docker compose up -d --build`. Kiểm tra bằng `docker compose ps` và `docker compose logs --tail=100`.
 
 Script tạo `.env` với các khóa ngẫu nhiên, bao gồm cặp Ed25519. Không commit `.env`. Đợi 3 API khởi động và kết nối PostgreSQL. Truy cập:
 
@@ -55,8 +83,8 @@ services/payment/src/      Thanh toán và hoàn tiền giả lập
 services/notification/src/ Email + QR
 infra/                     Khởi tạo database
 scripts/                   Tạo cấu hình local
- tests/                    Native, Vitest, Supertest, Playwright
- docs/                     Kiến trúc, hợp đồng, checklist
+tests/                    Native, Vitest, Supertest, Playwright
+docs/                     Kiến trúc, hợp đồng, checklist
 .github/workflows/         CI dự kiến
 ```
 
@@ -65,7 +93,7 @@ scripts/                   Tạo cấu hình local
 Không cần cài dependency để chạy kiểm thử thuần:
 
 ```powershell
-node --test tests/native.test.mjs
+node --testtests/native.test.mjs
 ```
 
 Cài dependency khi máy có Internet (tạo `package-lock.json`, commit lockfile):
@@ -104,3 +132,41 @@ Các thành viên nên tạo nhánh `feature/auth`, `feature/catalog`, `feature/
 - Refresh cookie Secure=false chỉ dành local HTTP; production cần HTTPS, cùng site và cấu hình origin/cookie đúng. Secret cần được tách và quản trị theo service khi triển khai thật. Không log secrets.
 - Các phần còn thiếu/đang ở mức MVP: full UI CRUD/seat editor, quản lý bảng giá, mật khẩu/phiên nâng cao, phân trang UI hoàn chỉnh, quản lý user/booking đầy đủ, thống kê lấp đầy/chi tiết thời gian, tài liệu OpenAPI response đầy đủ, Knex migration versioned, kiểm thử độ phủ & tải, kiểm tra WCAG, cloud deployment và báo cáo/video thật. Xem checklist chi tiết.
 - Chưa có lockfile vì dependency không có trong cache và môi trường không có Internet/Docker. Node syntax check không thay cho chạy build, test API/DB, hoặc audit bảo mật.
+
+
+## 7. Deployment và sản phẩm nộp
+
+| Sản phẩm | URL / trạng thái |
+|---|---|
+| GitHub repository | [Điền URL repository và cấp quyền giảng viên] |
+| Website cloud | [Điền URL sau khi triển khai và kiểm tra] |
+| Swagger Core | [Điền URL] |
+| Swagger Payment | [Điền URL] |
+| Swagger Notification | [Điền URL] |
+| Project Contribution Report | [Điền liên kết được cấp quyền phù hợp] |
+| Báo cáo PDF | [Điền đường dẫn hoặc liên kết] |
+| YouTube playlist | [Điền URL playlist chứa video các thành viên] |
+
+## 8. Kết quả kiểm thử và tự đánh giá
+
+Chỉ cập nhật bảng sau khi có kết quả chạy thực tế trên phiên bản nộp bài. Đính kèm minh chứng trong báo cáo hoặc liên kết tới CI/PR. Không tính test skipped là passed.
+
+| Hạng mục | Kết quả | Minh chứng |
+|---|---|---|
+| Unit / integration / component / E2E | Chưa cập nhật | [Log hoặc CI] |
+| Coverage Core API (mục tiêu >= 60%) | Chưa đo trên bản nộp | [Báo cáo coverage] |
+| Kiểm thử bảo mật mục 3.1 | Chưa cập nhật | [Bảng kết quả] |
+| Responsive 360 / 768 / 1280 px | Chưa cập nhật | [Ảnh hoặc kết quả test] |
+| EXPLAIN ANALYZE, Lighthouse, CSR/SSR | Chưa cập nhật | [Kết quả đo] |
+
+Bảng tự đánh giá chính thức được trình bày trong báo cáo PDF và biểu mẫu nộp bài theo 5 tiêu chí đầu của mục 4.2. README không thay thế báo cáo.
+
+## 9. Đóng góp và quy trình làm việc
+
+| Task (số chính thức) | Thành viên | Kết quả thực tế | Issue / PR / commit | Trạng thái |
+|---|---|---|---|---|
+| [STT] | [A/B/C/D] | [Mô tả thay đổi và test] | [URL] | [Trạng thái] |
+
+Mỗi thay đổi được thực hiện trên nhánh riêng, kiểm thử, mở Pull Request và review trước khi merge vào main. Không gán mã nguồn baseline cho thành viên nếu không có đóng góp thực tế tương ứng; không tạo commit giả hoặc sửa ngày commit để mô phỏng các tuần trước.
+
+Video cá nhân: webcam thấy rõ mặt, demo luồng do mình thực hiện, caption số task chính thức, mở trực tiếp GitHub để trình bày thống kê commit, commit quan trọng theo tuần, PR và issue liên quan (nếu có). Video 1080p, tên theo định dạng `Mã nhóm - MSSV - Họ và tên`.
