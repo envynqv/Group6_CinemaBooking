@@ -1,6 +1,13 @@
-import {randomUUID} from 'node:crypto';import {z} from 'zod';import {id,email} from '@cinema/shared';import {dbConnect,makeApp,routes,apiKey,secret,signature,fail} from '@cinema/shared/server';
-const db=dbConnect();secret('SERVICE_API_KEY');secret('WEBHOOK_SECRET');await db.raw(`CREATE TABLE IF NOT EXISTS payments(booking_id uuid PRIMARY KEY, amount int NOT NULL,status text NOT NULL,expires_at timestamptz NOT NULL,event_id text NOT NULL);`);const app=makeApp(db,'payment');const r=routes(app,'Cinema Payment');
-async function notify(req,bookingId,type,eventId){const time=String(Date.now()),raw=JSON.stringify({bookingId,type});const response=await fetch(process.env.CORE_URL+'/internal/payment-webhook',{method:'POST',headers:{'content-type':'application/json','x-event-id':eventId,'x-timestamp':time,'x-signature':signature(raw,time,eventId,secret('WEBHOOK_SECRET')),'x-request-id':req.id},body:raw,signal:AbortSignal.timeout(7000)});if(!response.ok)throw fail(response.status===409?409:502,'Core rejected payment event');}
-const schema=z.object({bookingId:id,bookingCode:z.string(),amount:z.number().int().nonnegative(),currency:z.literal('VND'),holdExpiresAt:z.iso.datetime({offset:true}),customerEmail:email,items:z.array(z.object({name:z.string(),quantity:z.number(),price:z.number()}).passthrough()),idempotencyKey:id,callbackUrl:z.string().url(),outcome:z.enum(['success','failure'])});
-r.add('post','/internal/payments',{body:schema,security:'serviceKey'},apiKey,async(req,res)=>{const b=req.body;if(b.idempotencyKey!==b.bookingId||b.callbackUrl!==process.env.CORE_URL+'/internal/payment-webhook')throw fail(422,'Invalid contract');const p=await db.transaction(async t=>{await t('payments').insert({booking_id:b.bookingId,amount:b.amount,status:'open',expires_at:b.holdExpiresAt,event_id:randomUUID()}).onConflict('booking_id').ignore();let p=await t('payments').where({booking_id:b.bookingId}).forUpdate().first();if(p.amount!==b.amount||p.status==='refunded')throw fail(409,'Invalid payment');if(p.status!=='paid'&&+new Date(p.expires_at)<=Date.now())throw fail(409,'Expired');const success=p.status==='paid'||b.outcome==='success';const event=success?'pay-'+b.bookingId:randomUUID();await notify(req,b.bookingId,success?'payment.succeeded':'payment.failed',event);const status=success?'paid':'failed';await t('payments').where({booking_id:b.bookingId}).update({status,event_id:event});return {status};});res.json(p);});
-r.add('post','/internal/refunds',{body:z.object({bookingId:id}),security:'serviceKey'},apiKey,async(req,res)=>{await db.transaction(async t=>{const p=await t('payments').where({booking_id:req.body.bookingId}).forUpdate().first();if(!p||!['paid','refunded'].includes(p.status))throw fail(409,'Not paid');await notify(req,p.booking_id,'refund.succeeded','refund-'+p.booking_id);await t('payments').where({booking_id:p.booking_id}).update({status:'refunded'});});res.json({status:'refunded'});});r.finish();app.listen(Number(process.env.PORT||3001),'0.0.0.0');
+import {dbConnect,secret} from '@cinema/shared/server';
+import {migratePayments,buildPaymentApp} from './payment-service.js';
+const db=dbConnect();
+secret('SERVICE_API_KEY');secret('WEBHOOK_SECRET');
+await migratePayments(db);
+const {app,service}=buildPaymentApp(db);
+let running=false;
+setInterval(async()=>{
+  if(running)return;running=true;
+  try{await service.reconcilePending();}catch{ /* transient DB errors; retry */ }
+  finally{running=false;}
+},5000).unref();
+app.listen(Number(process.env.PORT||3001),'0.0.0.0');

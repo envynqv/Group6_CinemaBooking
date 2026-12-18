@@ -1,0 +1,71 @@
+.d-actions{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;margin-block:.75rem}
+.d-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.75rem;align-items:end}
+.d-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin-block:20px}
+.d-metrics>div{border:1px solid #42516b;border-radius:12px;padding:14px;background:#202c40;min-width:0}
+.d-metrics span{display:block;color:#b9c5d9;font-size:.85rem}
+.d-metrics strong{display:block;margin-top:8px;font-size:clamp(1.05rem,2vw,1.5rem);overflow-wrap:anywhere}
+.d-muted{font-size:.86rem;color:#aebcd1}
+
+/* Keep check-in feedback visible at its point of action. */
+.d-feedback{
+  margin:.6rem 0 0;
+  padding:.55rem .7rem;
+  border:1px solid;
+  border-radius:8px;
+  font-size:.85rem;
+  font-weight:500;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.d-feedback-success{color:#a7f3d0;background:#123b33;border-color:#28745c}
+.d-feedback-error{color:#fecaca;background:#45242b;border-color:#a54c59}
+.d-feedback[role="status"],.d-feedback[role="alert"]{width:fit-content;max-width:100%}
+td .d-feedback{max-width:15rem}
+.d-ticket-status{
+  display:inline-block;
+  border-radius:999px;
+  padding:.25rem .6rem;
+  font-size:.83rem;
+  font-weight:600;
+  white-space:nowrap;
+}
+.d-ticket-checked{color:#a7f3d0;background:#123b33}
+.d-ticket-pending{color:#fcd8a7;background:#3e3028}
+.d-checkin-time{display:block;margin-top:.35rem;color:#aebcd1;font-size:.78rem}
+
+/* Compact, responsive audience totals for the selected showtime. */
+.d-audience-summary{margin:1rem 0 1.25rem}
+.d-audience-metrics{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:.75rem;
+}
+.d-audience-metrics>div{
+  padding:.85rem 1rem;
+  background:#202c40;
+  border:1px solid #354258;
+  border-radius:10px;
+  min-width:0;
+}
+.d-audience-metrics span{display:block;font-size:.82rem;color:#b9c5d9}
+.d-audience-metrics strong{display:block;font-size:1.55rem;line-height:1.2;margin-top:.45rem;font-variant-numeric:tabular-nums}
+.d-count-checked{color:#a7f3d0}
+.d-count-pending{color:#fcd8a7}
+.d-progress-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.85rem 0 .4rem;font-size:.85rem;color:#b9c5d9}
+.d-progress-heading strong{color:#e9edf4;font-variant-numeric:tabular-nums}
+.d-checkin-progress{display:block;width:100%;height:8px;border:0;border-radius:999px;background:#303849;overflow:hidden;appearance:none}
+.d-checkin-progress::-webkit-progress-bar{background:#303849;border-radius:999px}
+.d-checkin-progress::-webkit-progress-value{background:#22c55e;border-radius:999px}
+.d-checkin-progress::-moz-progress-bar{background:#22c55e;border-radius:999px}
+
+.d-audience-search{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.75rem;margin:0 0 1rem}
+.d-audience-search .field{flex:1 1 250px;max-width:360px;margin:0;min-width:0}
+.d-audience-search .field input{height:44px}
+.d-audience-search .btn{height:44px;min-height:44px;margin:0}
+.d-checkin-action{min-width:120px;margin:0;white-space:nowrap}
+.d-checkin-complete:disabled{background:#303849;color:#aebcd1!important;opacity:1}
+@media(max-width:640px){
+  .d-audience-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  .d-audience-metrics>div{padding:.75rem}
+  .d-audience-search .field{flex-basis:180px}
+}
