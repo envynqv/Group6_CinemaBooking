@@ -38,3 +38,28 @@ test('booking keeps both panels inside the viewport from mobile to desktop', asy
     }
   }
 });
+
+test('seat limit dims remaining available seats and restores them after deselection', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('link', {name: 'Chọn ghế'}).first().click();
+  const available = page.locator('.seat.available');
+  const selected = page.locator('.seat.selected');
+  await expect(available.first()).toBeEnabled();
+  expect(await available.count()).toBeGreaterThanOrEqual(9);
+  for (let number = 0; number < 8; number++) {
+    await available.first().click();
+  }
+
+  await expect(page.getByText('Đã chọn 8/8 ghế. Bạn đã đạt giới hạn tối đa.')).toBeVisible();
+  await expect(selected).toHaveCount(8);
+  await expect(selected.first()).toBeEnabled();
+  await expect(selected.first()).toHaveCSS('opacity', '1');
+  await expect(available.first()).toBeDisabled();
+  await expect(available.first()).toHaveCSS('opacity', '0.35');
+
+  await selected.first().click();
+  await expect(page.getByText('Đã chọn 7/8 ghế.')).toBeVisible();
+  await expect(page.getByText(/Bạn đã đạt giới hạn tối đa/)).toHaveCount(0);
+  await expect(available.first()).toBeEnabled();
+  await expect(available.first()).toHaveCSS('opacity', '1');
+});
