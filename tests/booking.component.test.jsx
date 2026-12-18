@@ -76,6 +76,60 @@ describe('Book', () => {
     );
   }
 
+  it('disables only unselected available seats at the eight-seat limit and re-enables them after deselection', async () => {
+    const shopper = userEvent.setup();
+    const availableSeats = Array.from({length: 10}, (_, index) => ({
+      ...seats[0], id: String(index + 1), number: index + 1,
+    }));
+    const showtime = {starts_at: new Date(Date.now() + 3600000).toISOString(), status: 'on_sale', format: '2D'};
+    api.mockImplementation(async path => {
+      if (path.endsWith('/seats')) return {showtime, seats: [
+        ...availableSeats,
+        {...seats[1], id: 'held-seat', row_label: 'B', number: 1},
+        {...seats[2], id: 'sold-seat', row_label: 'B', number: 2},
+      ]};
+      if (path.startsWith('/combos')) return [];
+      throw new Error('Unexpected API request');
+    });
+    renderBooking();
+    await screen.findByRole('button', {name: /^Ghế A1,/});
+    const seatButton = number => screen.getByRole('button', {name: new RegExp(`^Ghế A${number},`)});
+    for (let number = 1; number <= 8; number++) {
+      await shopper.click(seatButton(number));
+    }
+
+    expect(screen.getByText('Đã chọn 8/8 ghế. Bạn đã đạt giới hạn tối đa.')).toBeTruthy();
+    for (let number = 1; number <= 8; number++) {
+      expect(seatButton(number).disabled).toBe(false);
+      expect(seatButton(number).classList.contains('selected')).toBe(true);
+      expect(seatButton(number).classList.contains('seat-limit-disabled')).toBe(false);
+    }
+    for (const number of [9, 10]) {
+      expect(seatButton(number).disabled).toBe(true);
+      expect(seatButton(number).classList.contains('seat-limit-disabled')).toBe(true);
+    }
+    for (const label of [/Ghế B1.*Đang được giữ/, /Ghế B2.*Đã bán/]) {
+      const unavailable = screen.getByRole('button', {name: label});
+      expect(unavailable.disabled).toBe(true);
+      expect(unavailable.classList.contains('seat-limit-disabled')).toBe(false);
+    }
+    await shopper.click(seatButton(9));
+    expect(seatButton(9).getAttribute('aria-pressed')).toBe('false');
+
+    await shopper.click(seatButton(1));
+    expect(screen.getByText('Đã chọn 7/8 ghế.')).toBeTruthy();
+    expect(screen.queryByText(/Bạn đã đạt giới hạn tối đa/)).toBeNull();
+    for (const number of [1, 9, 10]) {
+      expect(seatButton(number).disabled).toBe(false);
+      expect(seatButton(number).classList.contains('seat-limit-disabled')).toBe(false);
+    }
+
+    await shopper.click(seatButton(9));
+    expect(screen.getByText('Đã chọn 8/8 ghế. Bạn đã đạt giới hạn tối đa.')).toBeTruthy();
+    expect(seatButton(9).getAttribute('aria-pressed')).toBe('true');
+    expect(seatButton(1).disabled).toBe(true);
+  });
+
   it('continues a guest checkout after a price conflict, preserving the form and combos', async () => {
     const shopper = userEvent.setup();
     let seatPrice = 75000;

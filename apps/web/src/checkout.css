@@ -21,10 +21,19 @@
   opacity: 1;
 }
 
+.checkout .seat.seat-limit-disabled:disabled {
+  opacity: .35;
+}
+
 .checkout .seat.held,
 .checkout .seat.sold {
   color: #fff;
   border-style: dashed;
+}
+
+.checkout .seat-count-limit {
+  color: var(--orange);
+  font-weight: 600;
 }
 
 .checkout-contact-field .field:has([aria-invalid="true"]) {

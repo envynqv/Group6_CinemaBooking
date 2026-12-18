@@ -1,3 +1,5 @@
+export const MAX_SEATS_PER_BOOKING = 8;
+
 const defaultPricing = {
   seatSurcharges: {regular: 0, vip: 25000, couple: 80000},
   formatSurcharges: {'2D': 0, '3D': 30000, IMAX: 60000},
@@ -25,7 +27,7 @@ export function bookingReducer(state, action) {
       if (state.seats.includes(action.id)) {
         return {...state, seats: state.seats.filter(seat => seat !== action.id)};
       }
-      return state.seats.length < 8 ? {...state, seats: [...state.seats, action.id]} : state;
+      return state.seats.length < MAX_SEATS_PER_BOOKING ? {...state, seats: [...state.seats, action.id]} : state;
     case 'HOLD':
       if (action.showtimeId && action.showtimeId !== state.showtimeId) return state;
       return {...state, hold: action.hold};

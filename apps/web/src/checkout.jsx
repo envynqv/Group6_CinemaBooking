@@ -3,7 +3,7 @@ import {useNavigate, useParams} from 'react-router-dom';
 import {useQuery} from '@tanstack/react-query';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
-import {contact, dateTime, money} from '@cinema/shared';
+import {contact, dateTime, money, MAX_SEATS_PER_BOOKING} from '@cinema/shared';
 import {useAuth, useBooking} from './context';
 import {api} from './api';
 import {Button, Card, ErrorText, Field} from './ui';
@@ -14,6 +14,7 @@ const seatStatuses = {available: 'Còn trống', held: 'Đang được giữ', s
 const emptySelection = {seats: [], combos: [], hold: null};
 
 export function SeatMap({seats, selected, onToggle, disabled}) {
+  const limitReached = selected.length >= MAX_SEATS_PER_BOOKING;
   const rows = new Map();
   for (const seat of seats) {
     if (!rows.has(seat.row_label)) rows.set(seat.row_label, []);
@@ -28,15 +29,16 @@ export function SeatMap({seats, selected, onToggle, disabled}) {
             <span aria-hidden="true">{row}</span>
             {rowSeats.map(seat => {
               const isSelected = selected.includes(seat.id);
+              const limited = limitReached && !isSelected && seat.status === 'available';
               const status = isSelected ? 'Đang chọn' : seatStatuses[seat.status];
               return (
                 <button
                   key={seat.id}
                   type="button"
-                  aria-label={`Ghế ${row}${seat.number}, ${seatTypes[seat.type]}, ${money(seat.price)}, ${status}`}
+                  aria-label={`Ghế ${row}${seat.number}, ${seatTypes[seat.type]}, ${money(seat.price)}, ${status}${limited ? ', đã đạt giới hạn chọn ghế' : ''}`}
                   aria-pressed={isSelected}
-                  className={`seat ${seat.type} ${isSelected ? 'selected' : seat.status}`}
-                  disabled={disabled || (seat.status !== 'available' && !isSelected)}
+                  className={`seat ${seat.type} ${isSelected ? 'selected' : seat.status}${limited ? ' seat-limit-disabled' : ''}`}
+                  disabled={disabled || limited || (seat.status !== 'available' && !isSelected)}
                   onClick={() => onToggle(seat.id)}
                 >
                   {seat.number}
@@ -53,6 +55,9 @@ export function SeatMap({seats, selected, onToggle, disabled}) {
         <span>■ Đã giữ/bán</span>
         <span className="selected-label">■ Đang chọn</span>
       </div>
+      <p className={limitReached ? 'seat-count seat-count-limit' : 'seat-count'} role="status">
+        Đã chọn {selected.length}/{MAX_SEATS_PER_BOOKING} ghế.{limitReached && ' Bạn đã đạt giới hạn tối đa.'}
+      </p>
     </div>
   );
 }
