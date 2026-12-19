@@ -1,0 +1,13 @@
+.admin-management{margin-top:32px}
+.admin-layout{display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}
+.admin-layout .panel{min-width:0;margin:0}
+.admin-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.admin-list-heading h3{margin:4px 0 12px}
+.admin-list-heading span{color:var(--muted);font-size:13px}
+.admin-row-actions,.admin-form-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.admin-row-actions .btn{min-height:34px;padding:7px 12px;margin:0}
+.admin-delete{background:#71363d;color:#fff!important}
+.admin-delete:hover{background:#90434c}
+.admin-form-actions .btn{margin-top:4px}
+.admin-layout td{vertical-align:middle}
+@media(max-width:900px){.admin-layout{grid-template-columns:1fr}}
