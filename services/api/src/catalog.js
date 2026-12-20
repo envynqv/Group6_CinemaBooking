@@ -3,10 +3,39 @@ import {sameCinema} from './booking-policy.js';
 const params=z.object({id});const text=z.string().trim().min(1).max(200);const format=z.enum(['2D','3D','IMAX']);
 const seatLayoutSchema=z.object({seats:z.array(z.object({id:id.optional(),row_label:z.string().trim().min(1).max(4),number:z.number().int().min(1).max(2147483647),type:z.enum(['regular','vip','couple'])})).min(1).max(400)});
 export function catalog(db,r,{optionalAuth,authorize}){const admin=[optionalAuth,authorize('admin')];const manage=[optionalAuth,authorize('admin','manager')];
-const listQuery=pageInput.extend({q:z.string().max(100).optional(),cinemaId:id.optional(),movieId:id.optional(),format:format.optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hour:z.coerce.number().int().min(0).max(23).optional()});
-r.add('get','/movies',{query:listQuery},async(req,res)=>{const {page,pageSize,q}=req.validQuery;const query=db('movies');if(q)query.whereILike('title',`%${q}%`);const count=await query.clone().count('* as total').first();res.json({items:await query.orderBy('title').limit(pageSize).offset((page-1)*pageSize),total:Number(count.total),page,pageSize});});
+const listQuery=pageInput.extend({q:z.string().max(100).optional(),genreId:id.optional(),cinemaId:id.optional(),movieId:id.optional(),format:format.optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),hour:z.coerce.number().int().min(0).max(23).optional()});
+r.add('get','/movies',{query:listQuery},async(req,res)=>{
+  const {page,pageSize,q,genreId}=req.validQuery;
+  const query=db('movies');
+  if(q)query.whereILike('title',`%${q}%`);
+  if(genreId)query.where('genre_id',genreId);
+  const count=await query.clone().count('* as total').first();
+  res.json({
+    items:await query.orderBy([{column:'title'},{column:'id'}])
+      .limit(pageSize).offset((page-1)*pageSize),
+    total:Number(count.total),page,pageSize,
+  });
+});
 r.add('get','/movies/:id',{params},async(req,res)=>{const movie=await db('movies').where(req.params).first();if(!movie)throw fail(404,'Không tìm thấy phim');res.json(movie)});
-r.add('get','/showtimes',{query:listQuery},async(req,res)=>{const {page,pageSize,cinemaId,movieId,format,date,hour,q}=req.validQuery;const query=db('showtimes as s').join('rooms as r','r.id','s.room_id').join('cinemas as c','c.id','r.cinema_id').join('movies as m','m.id','s.movie_id').where('s.status','on_sale').where('s.starts_at','>',new Date());if(cinemaId)query.where('c.id',cinemaId);if(movieId)query.where('m.id',movieId);if(format)query.where('s.format',format);if(date)query.whereRaw("(s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = ?",[date]);if(hour!==undefined)query.whereRaw("extract(hour from s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = ?",[hour]);if(q)query.whereILike('m.title',`%${q}%`);const count=await query.clone().count('* as total').first();res.json({items:await query.select('s.*','m.title','r.name as room','c.name as cinema','c.id as cinema_id').orderBy('s.starts_at').limit(pageSize).offset((page-1)*pageSize),total:Number(count.total),page,pageSize});});
+r.add('get','/showtimes',{query:listQuery},async(req,res)=>{
+  const {page,pageSize,cinemaId,movieId,format,date,hour,q}=req.validQuery;
+  const query=db('showtimes as s').join('rooms as r','r.id','s.room_id')
+    .join('cinemas as c','c.id','r.cinema_id').join('movies as m','m.id','s.movie_id')
+    .where('s.status','on_sale').where('s.starts_at','>',new Date());
+  if(cinemaId)query.where('c.id',cinemaId);
+  if(movieId)query.where('m.id',movieId);
+  if(format)query.where('s.format',format);
+  if(date)query.whereRaw("(s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = ?",[date]);
+  if(hour!==undefined)query.whereRaw("extract(hour from s.starts_at AT TIME ZONE 'Asia/Ho_Chi_Minh') = ?",[hour]);
+  if(q)query.whereILike('m.title',`%${q}%`);
+  const count=await query.clone().count('* as total').first();
+  res.json({
+    items:await query.select('s.*','m.title','r.name as room','c.name as cinema','c.id as cinema_id')
+      .orderBy([{column:'s.starts_at'},{column:'s.id'}])
+      .limit(pageSize).offset((page-1)*pageSize),
+    total:Number(count.total),page,pageSize,
+  });
+});
 r.add('get','/share/movies/:id',{params},async(req,res)=>{const m=await db('movies').where(req.params).first();if(!m)throw fail(404,'Not found');const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const title=esc(m.title),desc=esc(m.description),url=esc(process.env.WEB_ORIGIN+'/movies/'+m.id);res.type('html').send(`<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title} | Cinema</title><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><body><h1>${title}</h1><p>${desc}</p><p>${m.duration} phút</p><a href="${url}">Xem lịch chiếu và đặt vé</a></body></html>`)});
 const schemas={cinemas:z.object({name:text,address:text}),rooms:z.object({cinema_id:id,name:text}),genres:z.object({name:text}),movies:z.object({title:text,description:z.string().max(4000),genre_id:id.nullable().optional(),duration:z.number().int().min(1).max(600),poster:z.string().max(500).default('')}),seats:z.object({room_id:id,row_label:z.string().max(4),number:z.number().int().positive(),type:z.enum(['regular','vip','couple'])}),combos:z.object({name:text,price:z.number().int().nonnegative()})};
 const deleteReferences={cinemas:[['rooms','cinema_id'],['users','cinema_id']],rooms:[['seats','room_id'],['showtimes','room_id']],seats:[['seat_claims','seat_id']],genres:[['movies','genre_id']],movies:[['showtimes','movie_id']]};
