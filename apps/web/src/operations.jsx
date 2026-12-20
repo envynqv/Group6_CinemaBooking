@@ -163,6 +163,16 @@ function PricingAdmin(){
       await query.refetch();
     }catch(err){setError(err)}finally{setSaving(false)}
   }
+  async function remove(row){
+    if(!window.confirm(`Xóa cấu hình giá "${row.label}"?`))return;
+    setSaving(true);setError(null);setMessage('');
+    try{
+      await api(`/pricing-rules/${row.id}`,{method:'DELETE'});
+      if(editingId===row.id)reset();
+      setMessage(`Đã xóa cấu hình "${row.label}"`);
+      await query.refetch();
+    }catch(err){setError(err)}finally{setSaving(false)}
+  }
   return <section className="admin-management pricing-admin">
     <h2>Quản lý bảng giá phụ trội</h2>
     <div className="admin-layout">
@@ -210,6 +220,7 @@ function PricingAdmin(){
               <td><div className="admin-row-actions">
                 <Button type="button" className="secondary" onClick={()=>edit(row)} disabled={saving}>Sửa</Button>
                 <Button type="button" className="secondary" onClick={()=>toggle(row)} disabled={saving}>{row.enabled?'Tắt':'Bật'}</Button>
+                <Button type="button" className="secondary admin-delete" onClick={()=>remove(row)} disabled={saving}>Xóa</Button>
               </div></td>
             </tr>)}</tbody>
           </table></div>:<p>Chưa có cấu hình giá.</p>}
