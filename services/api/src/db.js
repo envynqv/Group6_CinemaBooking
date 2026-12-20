@@ -19,5 +19,29 @@ CREATE TABLE IF NOT EXISTS seat_claims(showtime_id uuid NOT NULL REFERENCES show
 CREATE INDEX IF NOT EXISTS claim_expiry ON seat_claims(expires_at) WHERE status='held';
 CREATE TABLE IF NOT EXISTS webhook_events(id text PRIMARY KEY,received_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS notification_outbox(id uuid PRIMARY KEY, payload jsonb NOT NULL,sent_at timestamptz);
+CREATE TABLE IF NOT EXISTS pricing_rules(
+  id uuid PRIMARY KEY,
+  code text UNIQUE NOT NULL,
+  category text NOT NULL CHECK(category IN ('seat','format','time')),
+  label text NOT NULL,
+  amount int NOT NULL CHECK(amount>=0),
+  enabled boolean NOT NULL DEFAULT true,
+  from_hour int,
+  to_hour int,
+  CHECK(from_hour IS NULL OR from_hour BETWEEN 0 AND 23),
+  CHECK(to_hour IS NULL OR to_hour BETWEEN 0 AND 24),
+  CHECK((category='time' AND from_hour IS NOT NULL AND to_hour IS NOT NULL AND from_hour<>to_hour)
+    OR (category<>'time' AND from_hour IS NULL AND to_hour IS NULL))
+);
 `);}
-export async function seed(db){if(await db('cinemas').first())return;await db.transaction(async t=>{const cinema=randomUUID(),room=randomUUID(),genre=randomUUID();await t('cinemas').insert({id:cinema,name:'Cinema Central',address:'Quận 1, TP. Hồ Chí Minh'});await t('rooms').insert({id:room,cinema_id:cinema,name:'Phòng 01'});await t('genres').insert({id:genre,name:'Phiêu lưu'});for(const [i,title] of ['Hành trình sao băng','Thành phố ánh sáng','Vùng biển bí ẩn'].entries()){const movie=randomUUID();await t('movies').insert({id:movie,title,description:'Một câu chuyện điện ảnh đầy cảm xúc và bất ngờ.',genre_id:genre,duration:120});for(let d=1;d<=3;d++){let start=new Date();start.setUTCHours(7+i*3,0,0,0);start.setUTCDate(start.getUTCDate()+d);await t('showtimes').insert({id:randomUUID(),movie_id:movie,room_id:room,starts_at:start,ends_at:new Date(+start+7200000),format:['2D','3D','IMAX'][i],status:'on_sale',base_price:75000});}}const seats=[];for(let row=0;row<7;row++)for(let n=1;n<=10;n++)seats.push({id:randomUUID(),room_id:room,row_label:String.fromCharCode(65+row),number:n,type:row===6?'couple':row>=3?'vip':'regular'});await t('seats').insert(seats);await t('combos').insert([{id:randomUUID(),name:'Bắp + nước',price:69000},{id:randomUUID(),name:'Combo đôi',price:119000}]);const password_hash=await bcrypt.hash(process.env.DEMO_PASSWORD,12);for(const role of ['admin','manager','staff','customer'])await t('users').insert({id:randomUUID(),name:role,email:role+'@cinema.test',role,cinema_id:['manager','staff'].includes(role)?cinema:null,password_hash,verified:true});});}
+export async function seed(db){
+  await db('pricing_rules').insert([
+    {id:randomUUID(),code:'seat-vip',category:'seat',label:'Ghế VIP',amount:25000,enabled:true},
+    {id:randomUUID(),code:'seat-couple',category:'seat',label:'Ghế đôi',amount:80000,enabled:true},
+    {id:randomUUID(),code:'format-3d',category:'format',label:'Định dạng 3D',amount:30000,enabled:true},
+    {id:randomUUID(),code:'format-imax',category:'format',label:'Định dạng IMAX',amount:60000,enabled:true},
+    {id:randomUUID(),code:'time-evening',category:'time',label:'Suất chiếu từ 18h',amount:10000,enabled:true,from_hour:18,to_hour:24},
+  ]).onConflict('code').ignore();
+  if(await db('cinemas').first())return;
+  await db.transaction(async t=>{const cinema=randomUUID(),room=randomUUID(),genre=randomUUID();await t('cinemas').insert({id:cinema,name:'Cinema Central',address:'Quận 1, TP. Hồ Chí Minh'});await t('rooms').insert({id:room,cinema_id:cinema,name:'Phòng 01'});await t('genres').insert({id:genre,name:'Phiêu lưu'});for(const [i,title] of ['Hành trình sao băng','Thành phố ánh sáng','Vùng biển bí ẩn'].entries()){const movie=randomUUID();await t('movies').insert({id:movie,title,description:'Một câu chuyện điện ảnh đầy cảm xúc và bất ngờ.',genre_id:genre,duration:120});for(let d=1;d<=3;d++){let start=new Date();start.setUTCHours(7+i*3,0,0,0);start.setUTCDate(start.getUTCDate()+d);await t('showtimes').insert({id:randomUUID(),movie_id:movie,room_id:room,starts_at:start,ends_at:new Date(+start+7200000),format:['2D','3D','IMAX'][i],status:'on_sale',base_price:75000});}}const seats=[];for(let row=0;row<7;row++)for(let n=1;n<=10;n++)seats.push({id:randomUUID(),room_id:room,row_label:String.fromCharCode(65+row),number:n,type:row===6?'couple':row>=3?'vip':'regular'});await t('seats').insert(seats);await t('combos').insert([{id:randomUUID(),name:'Bắp + nước',price:69000},{id:randomUUID(),name:'Combo đôi',price:119000}]);const password_hash=await bcrypt.hash(process.env.DEMO_PASSWORD,12);for(const role of ['admin','manager','staff','customer'])await t('users').insert({id:randomUUID(),name:role,email:role+'@cinema.test',role,cinema_id:['manager','staff'].includes(role)?cinema:null,password_hash,verified:true});});
+}

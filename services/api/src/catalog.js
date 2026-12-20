@@ -13,6 +13,50 @@ const deleteReferences={cinemas:[['rooms','cinema_id'],['users','cinema_id']],ro
 r.add('get','/rooms/:id/seats',{params,security:'bearerAuth'},...admin,async(req,res)=>{const room=await db('rooms').where(req.params).first();if(!room)throw fail(404,'Không tìm thấy phòng');const seats=await db('seats').where({room_id:room.id}).orderBy(['row_label','number']);const seatIds=seats.map(seat=>seat.id);const now=new Date();const claims=seatIds.length?await db('seat_claims').whereIn('seat_id',seatIds).where(q=>q.where('status','sold').orWhere(inner=>inner.where('status','held').andWhere(claim=>claim.where('expires_at','>',now).orWhereNotNull('booking_id')))).select('seat_id','status'):[];const claimsBySeat=new Map();for(const claim of claims){if(!claimsBySeat.has(claim.seat_id))claimsBySeat.set(claim.seat_id,new Set());claimsBySeat.get(claim.seat_id).add(claim.status)}res.json({room:{id:room.id,name:room.name},seats:seats.map(seat=>({...seat,sold:claimsBySeat.get(seat.id)?.has('sold')||false,held:claimsBySeat.get(seat.id)?.has('held')||false}))})});
 r.add('put','/rooms/:id/seats',{params,body:seatLayoutSchema,security:'bearerAuth'},...admin,async(req,res)=>{const incoming=req.body.seats.map(seat=>({...seat,row_label:seat.row_label.toUpperCase()}));const codes=new Set(),requestIds=new Set();for(const seat of incoming){const code=`${seat.row_label}${seat.number}`;if(codes.has(code))throw fail(409,`Mã ghế ${code} bị trùng`);codes.add(code);if(seat.id){if(requestIds.has(seat.id))throw fail(422,'ID ghế bị trùng');requestIds.add(seat.id)}}try{const seats=await db.transaction(async trx=>{const room=await trx('rooms').where(req.params).forUpdate().first();if(!room)throw fail(404,'Không tìm thấy phòng');const existing=await trx('seats').where({room_id:room.id}).forUpdate();const existingById=new Map(existing.map(seat=>[seat.id,seat]));for(const seat of incoming)if(seat.id&&!existingById.has(seat.id))throw fail(422,'Ghế không thuộc phòng này');const incomingById=new Map(incoming.filter(seat=>seat.id).map(seat=>[seat.id,seat]));const changed=existing.filter(old=>{const next=incomingById.get(old.id);return !next||old.row_label!==next.row_label||Number(old.number)!==next.number||old.type!==next.type});const now=new Date();const claims=changed.length?await trx('seat_claims').whereIn('seat_id',changed.map(seat=>seat.id)).where(q=>q.where('status','sold').orWhere(inner=>inner.where('status','held').andWhere(claim=>claim.where('expires_at','>',now).orWhereNotNull('booking_id')))).forUpdate().select('seat_id','status','expires_at','booking_id'):[];const claimsBySeat=new Map();for(const claim of claims){if(!claimsBySeat.has(claim.seat_id))claimsBySeat.set(claim.seat_id,[]);claimsBySeat.get(claim.seat_id).push(claim)}for(const old of changed){const code=`${old.row_label}${old.number}`;const seatClaims=claimsBySeat.get(old.id)||[];if(seatClaims.some(claim=>claim.status==='sold'))throw fail(409,`Không thể sửa hoặc xóa ghế ${code}: ghế đã bán vé cho suất chiếu.`);if(seatClaims.some(claim=>claim.status==='held'&&(new Date(claim.expires_at)>now||claim.booking_id)))throw fail(409,`Không thể sửa hoặc xóa ghế ${code}: ghế đang được giữ cho một lượt đặt chỗ.`)}const removed=existing.filter(seat=>!incomingById.has(seat.id));if(removed.length){const removedIds=removed.map(seat=>seat.id);await trx('seat_claims').whereIn('seat_id',removedIds).where('status','held').whereNull('booking_id').where('expires_at','<=',now).delete();await trx('seats').whereIn('id',removedIds).delete()}const changedExisting=changed.filter(seat=>incomingById.has(seat.id));for(const seat of changedExisting)await trx('seats').where({id:seat.id}).update({row_label:`__tmp_${seat.id}`,number:1});for(const old of changedExisting){const next=incomingById.get(old.id);await trx('seats').where({id:old.id}).update({row_label:next.row_label,number:next.number,type:next.type})}const added=incoming.filter(seat=>!seat.id);if(added.length)await trx('seats').insert(added.map(seat=>({id:randomUUID(),room_id:room.id,row_label:seat.row_label,number:seat.number,type:seat.type})));return trx('seats').where({room_id:room.id}).orderBy(['row_label','number'])});res.json({seats})}catch(error){if(error.code==='23505')throw fail(409,'Mã ghế bị trùng trong sơ đồ');if(error.code==='23503')throw fail(409,'Không thể cập nhật sơ đồ: ghế đang được sử dụng cho suất chiếu hoặc lượt đặt chỗ');throw error}});
 for(const [table,schema] of Object.entries(schemas)){if(table!=='movies')r.add('get','/'+table,{query:pageInput},...(table==='rooms'?manage:table==='seats'?admin:[]),async(req,res)=>{const q=db(table);if(table==='rooms'&&req.user.role==='manager')q.where('cinema_id',req.user.cinema_id);res.json(await q.orderBy('id').limit(req.validQuery.pageSize).offset((req.validQuery.page-1)*req.validQuery.pageSize))});r.add('post','/'+table,{body:schema,security:'bearerAuth'},...admin,async(req,res)=>res.status(201).json((await db(table).insert({id:randomUUID(),...req.body}).returning('*'))[0]));r.add('patch','/'+table+'/:id',{params,body:schema.partial(),security:'bearerAuth'},...admin,async(req,res)=>{const [row]=await db(table).where(req.params).update(req.body).returning('*');if(!row)throw fail(404,'Not found');res.json(row)});r.add('delete','/'+table+'/:id',{params,security:'bearerAuth'},...admin,async(req,res)=>{const conflict='Không thể xóa vì dữ liệu đang được sử dụng';try{if(table==='rooms'&&await db('seat_claims as c').join('seats as s','s.id','c.seat_id').where('s.room_id',req.params.id).where('c.status','sold').first())throw fail(409,'Không thể xóa phòng vì có ghế đã bán vé cho suất chiếu.');for(const [dependent,foreignKey] of deleteReferences[table]||[])if(await db(dependent).where(foreignKey,req.params.id).first())throw fail(409,conflict);if(!await db(table).where(req.params).delete())throw fail(404,'Not found');res.json({ok:true})}catch(error){if(error.code==='23503')throw fail(409,conflict);throw error}});}
+const pricingRuleSchema=z.object({
+  code:z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  category:z.enum(['seat','format','time']),
+  label:text,
+  amount:z.number().int().min(0).max(2147483647),
+  enabled:z.boolean(),
+  from_hour:z.number().int().min(0).max(23).nullable(),
+  to_hour:z.number().int().min(0).max(24).nullable(),
+}).superRefine((rule,ctx)=>{
+  if(rule.category==='time'){
+    if(rule.from_hour===null||rule.to_hour===null||rule.from_hour===rule.to_hour)
+      ctx.addIssue({code:'custom',message:'Khung giờ phải có giờ bắt đầu và kết thúc khác nhau'});
+  }else if(rule.from_hour!==null||rule.to_hour!==null){
+    ctx.addIssue({code:'custom',message:'Chỉ quy tắc theo giờ mới có khung giờ'});
+  }
+});
+const pricingRulePatch=z.object({
+  code:pricingRuleSchema.shape.code.optional(),
+  category:pricingRuleSchema.shape.category.optional(),
+  label:pricingRuleSchema.shape.label.optional(),
+  amount:pricingRuleSchema.shape.amount.optional(),
+  enabled:pricingRuleSchema.shape.enabled.optional(),
+  from_hour:pricingRuleSchema.shape.from_hour.optional(),
+  to_hour:pricingRuleSchema.shape.to_hour.optional(),
+});
+r.add('get','/pricing-rules',{security:'bearerAuth'},...admin,async(req,res)=>{
+  res.json(await db('pricing_rules').orderBy(['category','code']));
+});
+r.add('post','/pricing-rules',{body:pricingRuleSchema,security:'bearerAuth'},...admin,async(req,res)=>{
+  try{
+    const [row]=await db('pricing_rules').insert({id:randomUUID(),...req.body}).returning('*');
+    res.status(201).json(row);
+  }catch(error){if(error.code==='23505')throw fail(409,'Mã cấu hình giá đã tồn tại');throw error}
+});
+r.add('patch','/pricing-rules/:id',{params,body:pricingRulePatch,security:'bearerAuth'},...admin,async(req,res)=>{
+  const current=await db('pricing_rules').where(req.params).first();
+  if(!current)throw fail(404,'Không tìm thấy cấu hình giá');
+  const parsed=pricingRuleSchema.safeParse({...current,...req.body});
+  if(!parsed.success)throw fail(422,'Cấu hình giá không hợp lệ');
+  try{
+    const [row]=await db('pricing_rules').where(req.params).update(parsed.data).returning('*');
+    res.json(row);
+  }catch(error){if(error.code==='23505')throw fail(409,'Mã cấu hình giá đã tồn tại');throw error}
+});
 const showtimeManage=[optionalAuth,authorize('admin','manager','staff')];
 const showSchema=z.object({movie_id:id,room_id:id,starts_at:z.iso.datetime({offset:true}),ends_at:z.iso.datetime({offset:true}).optional(),format,base_price:z.number().int().nonnegative()});
 const showUpdateSchema=z.object({movie_id:id,room_id:id,starts_at:z.iso.datetime({offset:true}),ends_at:z.iso.datetime({offset:true}),format,base_price:z.number().int().nonnegative()}).partial().refine(value=>Object.keys(value).length>0);

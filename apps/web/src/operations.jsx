@@ -1,5 +1,5 @@
 import React,{useState} from 'react';import {useQuery} from '@tanstack/react-query';import {useAuth} from './context';import {api} from './api';import {Card,Button,Field,ErrorText} from './ui';import {dateTime,money} from '@cinema/shared';import {RoomEditor} from './components/RoomEditor';import {OperationsD} from './operations-d';import './admin.css';
-export function Operations(){const {user}=useAuth();return <><OperationsD user={user}/>{user.role==='admin'&&<><Admin/><ShowtimeAdmin/></>}</>}
+export function Operations(){const {user}=useAuth();return <><OperationsD user={user}/>{user.role==='admin'&&<><Admin/><ShowtimeAdmin/><PricingAdmin/></>}</>}
 const adminResources={movies:'Phim',genres:'Thể loại',cinemas:'Cụm rạp',rooms:'Phòng',combos:'Combo'};
 function emptyAdminForm(table){if(table==='movies')return {title:'',description:'',genre_id:'',duration:'',poster:''};if(table==='genres')return {name:''};if(table==='cinemas')return {name:'',address:''};if(table==='rooms')return {cinema_id:'',name:''};return {name:'',price:''};}
 function validateAdminForm(table,form){const errors={};const text=(key,label,max,required=true)=>{const value=(form[key]||'').trim();if(required&&!value)errors[key]=`${label} là bắt buộc`;else if((form[key]||'').length>max)errors[key]=`${label} không được vượt quá ${max} ký tự`};if(table==='movies'){text('title','Tên phim',200);text('description','Mô tả',4000,false);text('poster','URL poster',500,false);const duration=Number(form.duration);if(!form.duration||!Number.isInteger(duration)||duration<1||duration>600)errors.duration='Thời lượng phải là số nguyên từ 1 đến 600 phút'}if(table==='genres')text('name','Tên thể loại',200);if(table==='cinemas'){text('name','Tên cụm rạp',200);text('address','Địa chỉ',200)}if(table==='rooms'){text('name','Tên phòng',200);if(!form.cinema_id)errors.cinema_id='Vui lòng chọn cụm rạp'}if(table==='combos'){text('name','Tên combo',200);const price=Number(form.price);if(form.price===''||!Number.isInteger(price)||price<0)errors.price='Giá phải là số nguyên từ 0 trở lên'}return errors;}
@@ -97,6 +97,122 @@ function ShowtimeAdmin(){
           <div className="table-wrap"><table><thead><tr><th>Phim</th><th>Cụm rạp / Phòng</th><th>Thời gian</th><th>Định dạng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody>{showsQuery.data.map(show=><tr key={show.id}><td>{show.title}</td><td>{show.cinema} / {show.room}</td><td>{dateTime(show.starts_at)} – {dateTime(show.ends_at)}</td><td>{show.format}</td><td>{showtimeStatus[show.status]||show.status}</td><td><div className="admin-row-actions">{show.status==='draft'&&<Button type="button" className="secondary" onClick={()=>edit(show)} disabled={saving}>Sửa</Button>}{['draft','on_sale'].includes(show.status)&&<Button type="button" className="secondary admin-delete" onClick={()=>remove(show)} disabled={saving}>Xóa</Button>}</div></td></tr>)}</tbody>
           </table></div>:<p>Chưa có suất chiếu.</p>}
+      </Card>
+    </div>
+  </section>;
+}
+
+const pricingCategories={seat:'Ghế',format:'Định dạng',time:'Khung giờ'};
+const emptyPricingRule={code:'',category:'seat',label:'',amount:'',from_hour:'',to_hour:''};
+function PricingAdmin(){
+  const [form,setForm]=useState(emptyPricingRule),[editingId,setEditingId]=useState(null),
+    [validationErrors,setValidationErrors]=useState({}),[error,setError]=useState(null),
+    [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
+  const query=useQuery({queryKey:['admin','pricing-rules'],queryFn:()=>api('/pricing-rules')});
+  const rows=query.data||[];
+  function reset(){setForm(emptyPricingRule);setEditingId(null);setValidationErrors({})}
+  function changeField(event){
+    const {name,value}=event.target;
+    setForm(current=>({...current,[name]:value}));
+    setValidationErrors(current=>({...current,[name]:undefined}));
+    setError(null);setMessage('');
+  }
+  function edit(row){
+    setEditingId(row.id);setValidationErrors({});setError(null);setMessage('');
+    setForm({code:row.code,category:row.category,label:row.label,amount:String(row.amount),
+      from_hour:row.from_hour===null?'':String(row.from_hour),
+      to_hour:row.to_hour===null?'':String(row.to_hour),enabled:row.enabled});
+  }
+  async function save(event){
+    event.preventDefault();setError(null);setMessage('');
+    const errors={};
+    if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(form.code.trim()))errors.code='Mã chỉ gồm chữ thường, số và dấu gạch ngang';
+    if(!form.label.trim())errors.label='Tên cấu hình là bắt buộc';
+    else if(form.label.trim().length>200)errors.label='Tên cấu hình không được vượt quá 200 ký tự';
+    const amount=Number(form.amount);
+    if(form.amount===''||!Number.isInteger(amount)||!Number.isFinite(amount)||amount<0||amount>2147483647)
+      errors.amount='Giá phải là số nguyên từ 0 trở lên';
+    let from_hour=null,to_hour=null;
+    if(form.category==='time'){
+      from_hour=Number(form.from_hour);to_hour=Number(form.to_hour);
+      if(form.from_hour===''||!Number.isInteger(from_hour)||from_hour<0||from_hour>23)
+        errors.from_hour='Giờ bắt đầu phải từ 0 đến 23';
+      if(form.to_hour===''||!Number.isInteger(to_hour)||to_hour<0||to_hour>24)
+        errors.to_hour='Giờ kết thúc phải từ 0 đến 24';
+      if(!errors.from_hour&&!errors.to_hour&&from_hour===to_hour)
+        errors.to_hour='Giờ kết thúc phải khác giờ bắt đầu';
+    }
+    setValidationErrors(errors);
+    if(Object.keys(errors).length)return;
+    const payload={code:form.code.trim(),category:form.category,label:form.label.trim(),amount,
+      enabled:form.enabled??true,from_hour,to_hour};
+    setSaving(true);
+    try{
+      await api(editingId?`/pricing-rules/${editingId}`:'/pricing-rules',
+        {method:editingId?'PATCH':'POST',body:payload});
+      const wasEditing=Boolean(editingId);
+      reset();setMessage(`${wasEditing?'Đã cập nhật':'Đã thêm'} cấu hình giá thành công`);
+      await query.refetch();
+    }catch(err){setError(err)}finally{setSaving(false)}
+  }
+  async function toggle(row){
+    setSaving(true);setError(null);setMessage('');
+    try{
+      await api(`/pricing-rules/${row.id}`,{method:'PATCH',body:{enabled:!row.enabled}});
+      setMessage(`Đã ${row.enabled?'tắt':'bật'} cấu hình "${row.label}"`);
+      await query.refetch();
+    }catch(err){setError(err)}finally{setSaving(false)}
+  }
+  return <section className="admin-management pricing-admin">
+    <h2>Quản lý bảng giá phụ trội</h2>
+    <div className="admin-layout">
+      <Card><h3>{editingId?'Cập nhật':'Thêm'} cấu hình giá</h3>
+        <form onSubmit={save} noValidate>
+          <Field label="Mã cấu hình" error={validationErrors.code}>
+            <input name="code" value={form.code} onChange={changeField} maxLength={64} required aria-invalid={Boolean(validationErrors.code)}/>
+          </Field>
+          <Field label="Nhóm phụ trội">
+            <select name="category" value={form.category} onChange={changeField}>
+              {Object.entries(pricingCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+            </select>
+          </Field>
+          <Field label="Tên cấu hình" error={validationErrors.label}>
+            <input name="label" value={form.label} onChange={changeField} maxLength={200} required aria-invalid={Boolean(validationErrors.label)}/>
+          </Field>
+          <Field label="Giá phụ trội (VND)" error={validationErrors.amount}>
+            <input type="number" name="amount" value={form.amount} onChange={changeField} min="0" max="2147483647" step="1" required aria-invalid={Boolean(validationErrors.amount)}/>
+          </Field>
+          {form.category==='time'&&<>
+            <Field label="Từ giờ (0–23)" error={validationErrors.from_hour}>
+              <input type="number" name="from_hour" value={form.from_hour} onChange={changeField} min="0" max="23" step="1" required aria-invalid={Boolean(validationErrors.from_hour)}/>
+            </Field>
+            <Field label="Đến giờ (0–24)" error={validationErrors.to_hour}>
+              <input type="number" name="to_hour" value={form.to_hour} onChange={changeField} min="0" max="24" step="1" required aria-invalid={Boolean(validationErrors.to_hour)}/>
+            </Field>
+          </>}
+          <ErrorText error={error}/>
+          <div className="admin-form-actions">
+            <Button type="submit" disabled={saving}>{saving?'Đang lưu…':editingId?'Cập nhật':'Thêm mới'}</Button>
+            {editingId&&<Button type="button" className="secondary" onClick={reset} disabled={saving}>Hủy sửa</Button>}
+          </div>
+        </form>
+      </Card>
+      <Card><div className="admin-list-heading"><h3>Danh sách cấu hình giá</h3><span>{rows.length} mục</span></div>
+        <ErrorText error={query.error}/>
+        {message&&<p role="status" className="success">{message}</p>}
+        {query.isPending?<p>Đang tải bảng giá…</p>:rows.length?
+          <div className="table-wrap"><table><thead><tr><th>Tên</th><th>Mã</th><th>Nhóm</th><th>Mức giá</th><th>Khung giờ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody>{rows.map(row=><tr key={row.id}>
+              <td>{row.label}</td><td>{row.code}</td><td>{pricingCategories[row.category]||row.category}</td>
+              <td>{money(Number(row.amount))}</td>
+              <td>{row.category==='time'?`${row.from_hour}:00–${row.to_hour}:00`:'—'}</td>
+              <td>{row.enabled?'Đang bật':'Đang tắt'}</td>
+              <td><div className="admin-row-actions">
+                <Button type="button" className="secondary" onClick={()=>edit(row)} disabled={saving}>Sửa</Button>
+                <Button type="button" className="secondary" onClick={()=>toggle(row)} disabled={saving}>{row.enabled?'Tắt':'Bật'}</Button>
+              </div></td>
+            </tr>)}</tbody>
+          </table></div>:<p>Chưa có cấu hình giá.</p>}
       </Card>
     </div>
   </section>;
