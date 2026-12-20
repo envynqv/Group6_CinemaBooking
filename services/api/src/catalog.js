@@ -1,4 +1,5 @@
 import {z} from 'zod';import {randomUUID} from 'node:crypto';import {id,pageInput} from '@cinema/shared';import {fail} from '@cinema/shared/server';
+import {sameCinema} from './booking-policy.js';
 const params=z.object({id});const text=z.string().trim().min(1).max(200);const format=z.enum(['2D','3D','IMAX']);
 const seatLayoutSchema=z.object({seats:z.array(z.object({id:id.optional(),row_label:z.string().trim().min(1).max(4),number:z.number().int().min(1).max(2147483647),type:z.enum(['regular','vip','couple'])})).min(1).max(400)});
 export function catalog(db,r,{optionalAuth,authorize}){const admin=[optionalAuth,authorize('admin')];const manage=[optionalAuth,authorize('admin','manager')];
@@ -12,8 +13,116 @@ const deleteReferences={cinemas:[['rooms','cinema_id'],['users','cinema_id']],ro
 r.add('get','/rooms/:id/seats',{params,security:'bearerAuth'},...admin,async(req,res)=>{const room=await db('rooms').where(req.params).first();if(!room)throw fail(404,'Không tìm thấy phòng');const seats=await db('seats').where({room_id:room.id}).orderBy(['row_label','number']);const seatIds=seats.map(seat=>seat.id);const now=new Date();const claims=seatIds.length?await db('seat_claims').whereIn('seat_id',seatIds).where(q=>q.where('status','sold').orWhere(inner=>inner.where('status','held').andWhere(claim=>claim.where('expires_at','>',now).orWhereNotNull('booking_id')))).select('seat_id','status'):[];const claimsBySeat=new Map();for(const claim of claims){if(!claimsBySeat.has(claim.seat_id))claimsBySeat.set(claim.seat_id,new Set());claimsBySeat.get(claim.seat_id).add(claim.status)}res.json({room:{id:room.id,name:room.name},seats:seats.map(seat=>({...seat,sold:claimsBySeat.get(seat.id)?.has('sold')||false,held:claimsBySeat.get(seat.id)?.has('held')||false}))})});
 r.add('put','/rooms/:id/seats',{params,body:seatLayoutSchema,security:'bearerAuth'},...admin,async(req,res)=>{const incoming=req.body.seats.map(seat=>({...seat,row_label:seat.row_label.toUpperCase()}));const codes=new Set(),requestIds=new Set();for(const seat of incoming){const code=`${seat.row_label}${seat.number}`;if(codes.has(code))throw fail(409,`Mã ghế ${code} bị trùng`);codes.add(code);if(seat.id){if(requestIds.has(seat.id))throw fail(422,'ID ghế bị trùng');requestIds.add(seat.id)}}try{const seats=await db.transaction(async trx=>{const room=await trx('rooms').where(req.params).forUpdate().first();if(!room)throw fail(404,'Không tìm thấy phòng');const existing=await trx('seats').where({room_id:room.id}).forUpdate();const existingById=new Map(existing.map(seat=>[seat.id,seat]));for(const seat of incoming)if(seat.id&&!existingById.has(seat.id))throw fail(422,'Ghế không thuộc phòng này');const incomingById=new Map(incoming.filter(seat=>seat.id).map(seat=>[seat.id,seat]));const changed=existing.filter(old=>{const next=incomingById.get(old.id);return !next||old.row_label!==next.row_label||Number(old.number)!==next.number||old.type!==next.type});const now=new Date();const claims=changed.length?await trx('seat_claims').whereIn('seat_id',changed.map(seat=>seat.id)).where(q=>q.where('status','sold').orWhere(inner=>inner.where('status','held').andWhere(claim=>claim.where('expires_at','>',now).orWhereNotNull('booking_id')))).forUpdate().select('seat_id','status','expires_at','booking_id'):[];const claimsBySeat=new Map();for(const claim of claims){if(!claimsBySeat.has(claim.seat_id))claimsBySeat.set(claim.seat_id,[]);claimsBySeat.get(claim.seat_id).push(claim)}for(const old of changed){const code=`${old.row_label}${old.number}`;const seatClaims=claimsBySeat.get(old.id)||[];if(seatClaims.some(claim=>claim.status==='sold'))throw fail(409,`Không thể sửa hoặc xóa ghế ${code}: ghế đã bán vé cho suất chiếu.`);if(seatClaims.some(claim=>claim.status==='held'&&(new Date(claim.expires_at)>now||claim.booking_id)))throw fail(409,`Không thể sửa hoặc xóa ghế ${code}: ghế đang được giữ cho một lượt đặt chỗ.`)}const removed=existing.filter(seat=>!incomingById.has(seat.id));if(removed.length){const removedIds=removed.map(seat=>seat.id);await trx('seat_claims').whereIn('seat_id',removedIds).where('status','held').whereNull('booking_id').where('expires_at','<=',now).delete();await trx('seats').whereIn('id',removedIds).delete()}const changedExisting=changed.filter(seat=>incomingById.has(seat.id));for(const seat of changedExisting)await trx('seats').where({id:seat.id}).update({row_label:`__tmp_${seat.id}`,number:1});for(const old of changedExisting){const next=incomingById.get(old.id);await trx('seats').where({id:old.id}).update({row_label:next.row_label,number:next.number,type:next.type})}const added=incoming.filter(seat=>!seat.id);if(added.length)await trx('seats').insert(added.map(seat=>({id:randomUUID(),room_id:room.id,row_label:seat.row_label,number:seat.number,type:seat.type})));return trx('seats').where({room_id:room.id}).orderBy(['row_label','number'])});res.json({seats})}catch(error){if(error.code==='23505')throw fail(409,'Mã ghế bị trùng trong sơ đồ');if(error.code==='23503')throw fail(409,'Không thể cập nhật sơ đồ: ghế đang được sử dụng cho suất chiếu hoặc lượt đặt chỗ');throw error}});
 for(const [table,schema] of Object.entries(schemas)){if(table!=='movies')r.add('get','/'+table,{query:pageInput},...(table==='rooms'?manage:table==='seats'?admin:[]),async(req,res)=>{const q=db(table);if(table==='rooms'&&req.user.role==='manager')q.where('cinema_id',req.user.cinema_id);res.json(await q.orderBy('id').limit(req.validQuery.pageSize).offset((req.validQuery.page-1)*req.validQuery.pageSize))});r.add('post','/'+table,{body:schema,security:'bearerAuth'},...admin,async(req,res)=>res.status(201).json((await db(table).insert({id:randomUUID(),...req.body}).returning('*'))[0]));r.add('patch','/'+table+'/:id',{params,body:schema.partial(),security:'bearerAuth'},...admin,async(req,res)=>{const [row]=await db(table).where(req.params).update(req.body).returning('*');if(!row)throw fail(404,'Not found');res.json(row)});r.add('delete','/'+table+'/:id',{params,security:'bearerAuth'},...admin,async(req,res)=>{const conflict='Không thể xóa vì dữ liệu đang được sử dụng';try{if(table==='rooms'&&await db('seat_claims as c').join('seats as s','s.id','c.seat_id').where('s.room_id',req.params.id).where('c.status','sold').first())throw fail(409,'Không thể xóa phòng vì có ghế đã bán vé cho suất chiếu.');for(const [dependent,foreignKey] of deleteReferences[table]||[])if(await db(dependent).where(foreignKey,req.params.id).first())throw fail(409,conflict);if(!await db(table).where(req.params).delete())throw fail(404,'Not found');res.json({ok:true})}catch(error){if(error.code==='23503')throw fail(409,conflict);throw error}});}
-const showSchema=z.object({movie_id:id,room_id:id,starts_at:z.iso.datetime({offset:true}),format,base_price:z.number().int().nonnegative()});
-r.add('post','/showtimes',{body:showSchema,security:'bearerAuth'},...manage,async(req,res)=>{const row=await db.transaction(async t=>{const room=await t('rooms').where({id:req.body.room_id}).forUpdate().first();if(!room||req.user.role==='manager'&&room.cinema_id!==req.user.cinema_id)throw fail(404,'Không tìm thấy phòng');const movie=await t('movies').where({id:req.body.movie_id}).first();if(!movie)throw fail(404,'Không tìm thấy phim');const start=new Date(req.body.starts_at),end=new Date(+start+movie.duration*60000);if(+start<=Date.now())throw fail(422,'Suất chiếu phải ở tương lai');if(await t('showtimes').where({room_id:room.id}).where('starts_at','<',end).where('ends_at','>',start).first())throw fail(409,'Trùng lịch phòng');return (await t('showtimes').insert({id:randomUUID(),...req.body,ends_at:end,status:'draft'}).returning('*'))[0]});res.status(201).json(row)});
-r.add('get','/operations/showtimes',{security:'bearerAuth'},...manage,async(req,res)=>{const q=db('showtimes as s').join('rooms as r','r.id','s.room_id').join('movies as m','m.id','s.movie_id').select('s.*','m.title');if(req.user.role==='manager')q.where('r.cinema_id',req.user.cinema_id);res.json(await q.orderBy('s.starts_at').limit(100));});
-r.add('patch','/showtimes/:id/status',{params,body:z.object({status:z.enum(['on_sale','started','completed'])}),security:'bearerAuth'},...manage,async(req,res)=>{await db.transaction(async t=>{const s=await t('showtimes as s').join('rooms as r','r.id','s.room_id').select('s.*','r.cinema_id').where('s.id',req.params.id).forUpdate('s').first();if(!s||req.user.role==='manager'&&s.cinema_id!==req.user.cinema_id)throw fail(404,'Not found');if(({draft:'on_sale',on_sale:'started',started:'completed'})[s.status]!==req.body.status)throw fail(409,'Trạng thái không hợp lệ');await t('showtimes').where(req.params).update(req.body)});res.json({ok:true})});
+const showtimeManage=[optionalAuth,authorize('admin','manager','staff')];
+const showSchema=z.object({movie_id:id,room_id:id,starts_at:z.iso.datetime({offset:true}),ends_at:z.iso.datetime({offset:true}).optional(),format,base_price:z.number().int().nonnegative()});
+const showUpdateSchema=z.object({movie_id:id,room_id:id,starts_at:z.iso.datetime({offset:true}),ends_at:z.iso.datetime({offset:true}),format,base_price:z.number().int().nonnegative()}).partial().refine(value=>Object.keys(value).length>0);
+async function showtimeSchedule(query,user,input,existing){
+  const roomId=input.room_id||existing?.room_id;
+  const room=await query('rooms').where({id:roomId}).first();
+  if(!room||!sameCinema(user,room.cinema_id))throw fail(404,'Không tìm thấy phòng');
+  const movieId=input.movie_id||existing?.movie_id;
+  const movie=await query('movies').where({id:movieId}).first();
+  if(!movie)throw fail(404,'Không tìm thấy phim');
+  const start=new Date(input.starts_at||existing?.starts_at);
+  const end=input.ends_at?new Date(input.ends_at):
+    existing&&input.starts_at===undefined&&input.movie_id===undefined?
+      new Date(existing.ends_at):new Date(+start+movie.duration*60000);
+  if(!Number.isFinite(+start)||!Number.isFinite(+end)||+end<=+start)throw fail(422,'Giờ kết thúc phải sau giờ bắt đầu');
+  if(+start<=Date.now())throw fail(422,'Suất chiếu phải ở tương lai');
+  return {room,movie,starts_at:start,ends_at:end};
+}
+async function assertNoShowtimeOverlap(query,roomId,start,end,excludeId){
+  const conflicts=query('showtimes').where({room_id:roomId})
+    .where('starts_at','<',end).where('ends_at','>',start);
+  if(excludeId)conflicts.whereNot({id:excludeId});
+  if(await conflicts.first())throw fail(409,'Trùng lịch phòng');
+}
+r.add('post','/showtimes',{body:showSchema,security:'bearerAuth'},...showtimeManage,async(req,res)=>{
+  const preliminary=await showtimeSchedule(db,req.user,req.body);
+  await assertNoShowtimeOverlap(db,preliminary.room.id,preliminary.starts_at,preliminary.ends_at);
+  const row=await db.transaction(async t=>{
+    const room=await t('rooms').where({id:req.body.room_id}).forUpdate().first();
+    if(!room||!sameCinema(req.user,room.cinema_id))throw fail(404,'Không tìm thấy phòng');
+    const schedule=await showtimeSchedule(t,req.user,req.body);
+    await assertNoShowtimeOverlap(t,room.id,schedule.starts_at,schedule.ends_at);
+    return (await t('showtimes').insert({id:randomUUID(),movie_id:schedule.movie.id,room_id:room.id,
+      starts_at:schedule.starts_at,ends_at:schedule.ends_at,format:req.body.format,
+      base_price:req.body.base_price,status:'draft'}).returning('*'))[0];
+  });
+  res.status(201).json(row);
+});
+r.add('get','/operations/showtimes',{security:'bearerAuth'},...showtimeManage,async(req,res)=>{
+  const q=db('showtimes as s').join('rooms as r','r.id','s.room_id')
+    .join('cinemas as c','c.id','r.cinema_id').join('movies as m','m.id','s.movie_id')
+    .select('s.*','m.title','r.name as room','c.name as cinema','c.id as cinema_id');
+  if(req.user.role!=='admin')q.where('r.cinema_id',req.user.cinema_id);
+  res.json(await q.orderBy('s.starts_at').limit(100));
+});
+r.add('patch','/showtimes/:id',{params,body:showUpdateSchema,security:'bearerAuth'},...showtimeManage,async(req,res)=>{
+  const current=await db('showtimes as s').join('rooms as r','r.id','s.room_id')
+    .where('s.id',req.params.id).select('s.*','r.cinema_id').first();
+  if(!current||!sameCinema(req.user,current.cinema_id))throw fail(404,'Không tìm thấy suất chiếu');
+  if(current.status!=='draft')throw fail(409,'Chỉ có thể sửa suất chiếu ở trạng thái nháp');
+  const preliminary=await showtimeSchedule(db,req.user,req.body,current);
+  await assertNoShowtimeOverlap(db,preliminary.room.id,preliminary.starts_at,preliminary.ends_at,current.id);
+  const row=await db.transaction(async t=>{
+    const locked=await t('showtimes').where({id:req.params.id}).forUpdate().first();
+    if(!locked)throw fail(404,'Không tìm thấy suất chiếu');
+    const oldRoom=await t('rooms').where({id:locked.room_id}).first();
+    if(!oldRoom||!sameCinema(req.user,oldRoom.cinema_id))throw fail(404,'Không tìm thấy suất chiếu');
+    if(locked.status!=='draft')throw fail(409,'Chỉ có thể sửa suất chiếu ở trạng thái nháp');
+    const schedule=await showtimeSchedule(t,req.user,req.body,locked);
+    await t('rooms').where({id:schedule.room.id}).forUpdate().first();
+    await assertNoShowtimeOverlap(t,schedule.room.id,schedule.starts_at,schedule.ends_at,locked.id);
+    const [updated]=await t('showtimes').where({id:locked.id}).update({
+      movie_id:schedule.movie.id,room_id:schedule.room.id,starts_at:schedule.starts_at,
+      ends_at:schedule.ends_at,format:req.body.format??locked.format,
+      base_price:req.body.base_price??locked.base_price
+    }).returning('*');
+    return updated;
+  });
+  res.json(row);
+});
+r.add('delete','/showtimes/:id',{params,security:'bearerAuth'},...showtimeManage,async(req,res)=>{
+  const found=await db('showtimes as s').join('rooms as r','r.id','s.room_id')
+    .where('s.id',req.params.id).select('s.*','r.cinema_id').first();
+  if(!found||!sameCinema(req.user,found.cinema_id))throw fail(404,'Không tìm thấy suất chiếu');
+  if(!['draft','on_sale'].includes(found.status))throw fail(409,'Không thể xóa suất chiếu đã bắt đầu');
+  await db.transaction(async t=>{
+    const expired=await t('holds as h').where('h.showtime_id',found.id)
+      .where('h.expires_at','<=',new Date()).whereNotExists(
+        t('bookings as b').select('b.id').whereColumn('b.hold_id','h.id')
+      ).select('h.id');
+    const expiredIds=expired.map(hold=>hold.id);
+    if(expiredIds.length){
+      await t('seat_claims').whereIn('hold_id',expiredIds).delete();
+      await t('holds').whereIn('id',expiredIds).delete();
+    }
+  });
+  await db.transaction(async t=>{
+    const show=await t('showtimes as s').join('rooms as r','r.id','s.room_id')
+      .select('s.*','r.cinema_id').where('s.id',req.params.id).forUpdate('s').first();
+    if(!show||!sameCinema(req.user,show.cinema_id))throw fail(404,'Không tìm thấy suất chiếu');
+    if(!['draft','on_sale'].includes(show.status))throw fail(409,'Không thể xóa suất chiếu đã bắt đầu');
+    if(await t('bookings').where({showtime_id:show.id}).first())
+      throw fail(409,'Không thể xóa suất chiếu đã có đơn đặt vé');
+    if(await t('seat_claims').where({showtime_id:show.id,status:'sold'}).forUpdate().first())
+      throw fail(409,'Không thể xóa suất chiếu đã bán vé');
+    if(await t('holds').where({showtime_id:show.id}).first())
+      throw fail(409,'Không thể xóa suất chiếu đang có ghế được giữ');
+    await t('showtimes').where({id:show.id}).delete();
+  });
+  res.json({ok:true});
+});
+r.add('patch','/showtimes/:id/status',{params,body:z.object({status:z.enum(['on_sale','started','completed'])}),security:'bearerAuth'},...showtimeManage,async(req,res)=>{
+  await db.transaction(async t=>{
+    const s=await t('showtimes as s').join('rooms as r','r.id','s.room_id')
+      .select('s.*','r.cinema_id').where('s.id',req.params.id).forUpdate('s').first();
+    if(!s||!sameCinema(req.user,s.cinema_id))throw fail(404,'Not found');
+    if(({draft:'on_sale',on_sale:'started',started:'completed'})[s.status]!==req.body.status)
+      throw fail(409,'Trạng thái không hợp lệ');
+    await t('showtimes').where(req.params).update(req.body);
+  });
+  res.json({ok:true});
+});
 }

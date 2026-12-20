@@ -70,7 +70,7 @@ Dừng: `Ctrl+C`, sau đó `docker compose down`. Chỉ trên môi trường dem
 2. Thử thanh toán thất bại rồi thành công; ghế được giữ đến khi hết hạn, không tự nhả ngay khi thanh toán thất bại (theo sheet Hợp đồng C-D).
 3. Tra cứu mã đặt chỗ; hủy vé guest bằng mã + email trước giờ chiếu ít nhất 2 giờ; customer hủy trong trang chi tiết thuộc tài khoản mình.
 4. Đăng ký → Mailpit → nhập mã xác thực → đăng nhập → đặt vé → lịch sử.
-5. Admin: tạo danh mục ở trang vận hành (form JSON kỹ thuật) hoặc Swagger. Manager chuyển trạng thái suất chiếu và xem thống kê rạp. Staff nhập mã QR/mã đặt chỗ để check-in (từ 30 phút trước giờ chiếu đến hết suất, không check-in trùng).
+5. Admin: quản lý danh mục, sơ đồ ghế và tạo/sửa/xóa suất chiếu ở trang vận hành; suất chiếu chỉ xóa được khi chưa có đơn đặt vé hoặc vé đã bán. Manager chuyển trạng thái suất chiếu và xem thống kê rạp. Staff nhập mã QR/mã đặt chỗ để check-in (từ 30 phút trước giờ chiếu đến hết suất, không check-in trùng).
 
 ## 3. Cấu trúc
 

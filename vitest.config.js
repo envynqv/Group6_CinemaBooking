@@ -7,6 +7,7 @@ export default defineConfig({
       'tests/integration.test.js',
       'tests/booking.db.test.js',
       'tests/booking.component.test.jsx',
+      'tests/task-b03.db.test.js',
       'tests/task-d.db.test.js',
     ],
     coverage: {
