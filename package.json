@@ -10,6 +10,7 @@
   "scripts": {
     "test": "vitest run",
     "test:unit": "vitest run tests/unit.test.js",
+    "coverage": "vitest run --coverage",
     "dev": "npm run dev -w @cinema/web",
     "build": "npm run build -w @cinema/web",
     "test:native": "node --test tests/native.test.mjs",
