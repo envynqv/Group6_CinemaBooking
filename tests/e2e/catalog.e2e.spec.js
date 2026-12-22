@@ -64,7 +64,7 @@ test('public movie and showtime search, filters, pagination, and viewport widths
         genre_id:genre.id,duration:60,poster:'',
       });
       ids.movies.push(movie.id);
-      const startsAt=vietnamDate(index+2);
+      const startsAt=vietnamDate(index+4);
       const showtime=await apiCall(api,'post','/showtimes',{
         movie_id:movie.id,room_id:room.id,starts_at:startsAt.toISOString(),
         ends_at:new Date(+startsAt+60*60*1000).toISOString(),
@@ -75,31 +75,35 @@ test('public movie and showtime search, filters, pagination, and viewport widths
     }
 
     await page.goto('/');
-    await page.getByLabel('Tìm phim').fill(prefix);
-    await page.getByLabel('Thể loại').selectOption(genre.id);
+    const movieFilters=page.locator('.filters').filter({has:page.getByLabel('Tìm phim')});
+    const showtimes=page.locator('#showtimes');
+    await movieFilters.getByLabel('Tìm phim').fill(prefix);
+    await movieFilters.getByLabel('Thể loại').selectOption(genre.id);
     await expect(page.locator('.movie')).toHaveCount(12);
-    await expect(page.getByText('Trang 1 / 2 · 13 kết quả')).toBeVisible();
-    await expect(page.getByRole('link',{name:'Chọn ghế'})).toHaveCount(12);
-
     const pagers=page.getByRole('navigation',{name:'Điều hướng phân trang'});
     await expect(pagers).toHaveCount(2);
-    await pagers.nth(0).getByRole('button',{name:'Trang sau'}).click();
-    await expect(page.locator('.movie')).toHaveCount(1);
-    await expect(pagers.nth(0)).toContainText('Trang 2 / 2');
-    await pagers.nth(1).getByRole('button',{name:'Trang sau'}).click();
-    await expect(page.locator('.show')).toHaveCount(1);
-    await expect(pagers.nth(1)).toContainText('Trang 2 / 2');
+    const moviePager=pagers.nth(0);
+    const showtimePager=showtimes.getByRole('navigation',{name:'Điều hướng phân trang'});
+    await expect(moviePager.getByText('Trang 1 / 2 · 13 kết quả',{exact:true})).toBeVisible();
+    await expect(showtimes.getByRole('link',{name:'Chọn ghế'})).toHaveCount(12);
 
-    const firstStart=vietnamDate(2);
+    await moviePager.getByRole('button',{name:'Trang sau'}).click();
+    await expect(page.locator('.movie')).toHaveCount(1);
+    await expect(moviePager).toContainText('Trang 2 / 2');
+    await showtimePager.getByRole('button',{name:'Trang sau'}).click();
+    await expect(showtimes.locator('.show')).toHaveCount(1);
+    await expect(showtimePager).toContainText('Trang 2 / 2');
+
+    const firstStart=vietnamDate(4);
     const date=new Intl.DateTimeFormat('en-CA',{
       timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',
     }).format(firstStart);
-    await page.getByLabel('Rạp').selectOption(room.cinema_id);
-    await page.getByLabel('Định dạng').selectOption('3D');
-    await page.getByLabel('Ngày').fill(date);
-    await page.getByLabel('Giờ').selectOption('12');
-    await expect(page.locator('.show')).toHaveCount(1);
-    await expect(page.locator('.show')).toContainText(`${prefix}-film-00`);
+    await showtimes.getByLabel('Rạp').selectOption(room.cinema_id);
+    await showtimes.getByLabel('Định dạng').selectOption('3D');
+    await showtimes.getByLabel('Ngày').fill(date);
+    await showtimes.getByLabel('Giờ').selectOption('12');
+    await expect(showtimes.locator('.show')).toHaveCount(1);
+    await expect(showtimes.locator('.show')).toContainText(`${prefix}-film-00`);
 
     for(const width of [360,768,1280]){
       await page.setViewportSize({width,height:900});
@@ -134,31 +138,37 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await page.getByRole('link',{name:'Vận hành'}).click();
     await expect(page.getByRole('heading',{name:'Quản lý danh mục'})).toBeVisible();
 
-    await page.getByLabel('Loại danh mục').selectOption('genres');
-    await page.getByLabel('Tên thể loại').fill(genreName);
-    await page.getByRole('button',{name:'Thêm mới'}).click();
+    const catalogSection=page.locator('section.admin-management')
+      .filter({has:page.getByRole('heading',{name:'Quản lý danh mục'})});
+    const catalogFormPanel=catalogSection.locator('.admin-layout > .panel')
+      .filter({has:page.getByRole('heading',{name:/^(Thêm|Cập nhật) /})});
+    await catalogSection.getByLabel('Loại danh mục').selectOption('genres');
+    await catalogFormPanel.getByLabel('Tên thể loại').fill(genreName);
+    await catalogFormPanel.getByRole('button',{name:'Thêm mới'}).click();
     let genreRow=page.getByRole('row').filter({hasText:genreName});
     await expect(genreRow).toBeVisible();
     ids.genre=(await apiCall(api,'get','/genres?pageSize=100')).find(row=>row.name===genreName)?.id;
     expect(ids.genre).toBeTruthy();
     await genreRow.getByRole('button',{name:'Sửa'}).click();
-    await page.getByLabel('Tên thể loại').fill(updatedGenreName);
-    await page.getByRole('button',{name:'Cập nhật'}).click();
+    await catalogFormPanel.getByLabel('Tên thể loại').fill(updatedGenreName);
+    await catalogFormPanel.getByRole('button',{name:'Cập nhật'}).click();
     genreRow=page.getByRole('row').filter({hasText:updatedGenreName});
     await expect(genreRow).toBeVisible();
 
-    await page.getByLabel('Loại danh mục').selectOption('rooms');
+    await catalogSection.getByLabel('Loại danh mục').selectOption('rooms');
     const cinemas=await apiCall(api,'get','/cinemas?pageSize=100');
     expect(cinemas.length).toBeGreaterThan(0);
-    await page.getByLabel('Cụm rạp').selectOption(cinemas[0].id);
-    await page.getByLabel('Tên phòng').fill(roomName);
-    await page.getByRole('button',{name:'Thêm mới'}).click();
+    await catalogFormPanel.getByLabel('Cụm rạp').selectOption(cinemas[0].id);
+    await catalogFormPanel.getByLabel('Tên phòng').fill(roomName);
+    await catalogFormPanel.getByRole('button',{name:'Thêm mới'}).click();
     let roomRow=page.getByRole('row').filter({hasText:roomName});
     await expect(roomRow).toBeVisible();
     ids.room=(await apiCall(api,'get','/rooms?pageSize=100')).find(row=>row.name===roomName)?.id;
     expect(ids.room).toBeTruthy();
     await roomRow.getByRole('button',{name:'Sơ đồ ghế'}).click();
-    await expect(page.getByRole('group',{name:`Sơ đồ ghế phòng ${roomName}`})).toBeVisible();
+    const roomEditor=page.locator('.room-editor');
+    const seatGrid=roomEditor.getByRole('group',{name:`Sơ đồ ghế phòng ${roomName}`});
+    await expect(seatGrid).toBeVisible();
     for(const width of [360,768,1280]){
       await page.setViewportSize({width,height:900});
       const viewport=await page.evaluate(()=>({
@@ -167,10 +177,10 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
       }));
       expect(viewport.scrollWidth,`admin room editor overflows at ${width}px`).toBeLessThanOrEqual(viewport.width);
     }
-    await page.getByRole('button',{name:'Thêm ghế A1'}).click();
-    await expect(page.getByRole('button',{name:'A1, regular'})).toBeVisible();
-    await page.getByRole('button',{name:'Lưu sơ đồ'}).click();
-    await expect(page.getByText('Đã lưu và tải lại sơ đồ ghế thành công')).toBeVisible();
+    await seatGrid.getByRole('button',{name:'Thêm ghế A1'}).click();
+    await expect(seatGrid.getByRole('button',{name:'A1, regular'})).toBeVisible();
+    await roomEditor.getByRole('button',{name:'Lưu sơ đồ'}).click();
+    await expect(roomEditor.getByText('Đã lưu và tải lại sơ đồ ghế thành công')).toBeVisible();
     ids.seat=(await apiCall(api,'get',`/rooms/${ids.room}/seats`)).seats[0]?.id;
     expect(ids.seat).toBeTruthy();
 
@@ -181,7 +191,7 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await operations.getByLabel('Phòng').selectOption(ids.room);
     const startsAt=await page.evaluate(()=>{
       const date=new Date();
-      date.setDate(date.getDate()+2);
+      date.setDate(date.getDate()+4);
       date.setHours(12,0,0,0);
       const pad=value=>String(value).padStart(2,'0');
       return `${date.getFullYear()}-${pad(date.getMonth()+1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -224,7 +234,7 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await ruleRow.getByRole('button',{name:'Xóa'}).click();
     await expect(ruleRow).toHaveCount(0);
 
-    await page.getByRole('button',{name:'Đóng'}).click();
+    await roomEditor.getByRole('button',{name:'Đóng'}).click();
     await deleteIfPresent(api,`/seats/${ids.seat}`);
     ids.seat=null;
     roomRow=page.getByRole('row').filter({hasText:roomName});
