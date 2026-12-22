@@ -6,16 +6,22 @@ const adminEmail='admin@cinema.test';
 const adminPassword=process.env.DEMO_PASSWORD||'DemoCinema!2026';
 
 async function adminApi(){
-  const context=await request.newContext({baseURL:apiBase,extraHTTPHeaders:{origin:webOrigin}});
-  const login=await context.post('/auth/login',{data:{email:adminEmail,password:adminPassword}});
-  if(!login.ok()){
-    const body=await login.text();
-    await context.dispose();
-    throw new Error(`Admin API login failed (${login.status()}): ${body}`);
+  const loginContext=await request.newContext({baseURL:apiBase,extraHTTPHeaders:{origin:webOrigin}});
+  let accessToken;
+  try{
+    const login=await loginContext.post('/auth/login',{data:{email:adminEmail,password:adminPassword}});
+    if(!login.ok()){
+      const body=await login.text();
+      throw new Error(`Admin API login failed (${login.status()}): ${body}`);
+    }
+    ({accessToken}=await login.json());
+  }finally{
+    await loginContext.dispose();
   }
-  const {accessToken}=await login.json();
-  await context.setExtraHTTPHeaders({origin:webOrigin,authorization:`Bearer ${accessToken}`});
-  return context;
+  return request.newContext({
+    baseURL:apiBase,
+    extraHTTPHeaders:{origin:webOrigin,authorization:`Bearer ${accessToken}`},
+  });
 }
 
 async function apiCall(context,method,path,data){

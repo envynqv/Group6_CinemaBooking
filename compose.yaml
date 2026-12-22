@@ -9,6 +9,8 @@ x-common: &common
     WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
     PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
     COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    COOKIE_SAMESITE: ${COOKIE_SAMESITE:-strict}
+    TRUST_PROXY: ${TRUST_PROXY:-0}
     PAYMENT_URL: http://payment:3001
     NOTIFICATION_URL: http://notification:3002
     CORE_URL: http://api:3000
