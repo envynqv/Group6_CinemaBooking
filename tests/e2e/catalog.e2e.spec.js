@@ -311,19 +311,34 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
 
     logStep('closing room editor');
     await roomEditor.getByRole('button',{name:'Đóng'}).click();
+    logStep('room editor closed');
+    logStep('deleting seat fixture');
     await deleteIfPresent(api,`/seats/${ids.seat}`);
     ids.seat=null;
+    logStep('seat fixture deleted');
+    logStep('locating room row for cleanup');
     roomRow=page.getByRole('row').filter({hasText:roomName});
+    await expect(roomRow).toBeVisible();
+    logStep('room row visible for cleanup');
+    logStep('deleting room fixture from UI');
     page.once('dialog',dialog=>dialog.accept());
     await roomRow.getByRole('button',{name:'Xóa'}).click();
     await expect(roomRow).toHaveCount(0);
     ids.room=null;
+    logStep('room fixture deleted from UI');
 
+    logStep('switching catalog list to genres for cleanup');
+    await catalogSection.getByLabel('Loại danh mục').selectOption('genres');
+    logStep('catalog list switched to genres');
     genreRow=page.getByRole('row').filter({hasText:updatedGenreName});
+    await expect(genreRow).toBeVisible();
+    logStep('edited genre row visible for cleanup');
+    logStep('deleting genre fixture from UI');
     page.once('dialog',dialog=>dialog.accept());
     await genreRow.getByRole('button',{name:'Xóa'}).click();
     await expect(genreRow).toHaveCount(0);
     ids.genre=null;
+    logStep('genre fixture deleted from UI');
     logStep('UI fixture cleanup complete');
   }finally{
     logStep('finally cleanup start');
