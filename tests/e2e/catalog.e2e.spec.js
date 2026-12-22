@@ -5,11 +5,13 @@ const webOrigin=process.env.TEST_WEB_URL||'http://localhost:5173';
 const adminEmail='admin@cinema.test';
 const adminPassword=process.env.DEMO_PASSWORD||'DemoCinema!2026';
 
-async function adminApi(){
+async function adminApi(logStep=()=>{}){
   const loginContext=await request.newContext({baseURL:apiBase,extraHTTPHeaders:{origin:webOrigin}});
   let accessToken;
   try{
+    logStep('API login request');
     const login=await loginContext.post('/auth/login',{data:{email:adminEmail,password:adminPassword}});
+    logStep(`API login response ${login.status()}`);
     if(!login.ok()){
       const body=await login.text();
       throw new Error(`Admin API login failed (${login.status()}): ${body}`);
@@ -17,11 +19,14 @@ async function adminApi(){
     ({accessToken}=await login.json());
   }finally{
     await loginContext.dispose();
+    logStep('API login context disposed');
   }
-  return request.newContext({
+  const context=await request.newContext({
     baseURL:apiBase,
     extraHTTPHeaders:{origin:webOrigin,authorization:`Bearer ${accessToken}`},
   });
+  logStep('authenticated API context ready');
+  return context;
 }
 
 async function apiCall(context,method,path,data){
@@ -122,7 +127,10 @@ test('public movie and showtime search, filters, pagination, and viewport widths
 });
 
 test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({page})=>{
-  const api=await adminApi();
+  const t0=Date.now();
+  const logStep=message=>console.log('[catalog-e2e]',Date.now()-t0,message);
+  logStep('admin catalog test start');
+  const api=await adminApi(logStep);
   const suffix=Date.now().toString(36);
   const genreName=`B06-${suffix}-genre`;
   const updatedGenreName=`${genreName}-edited`;
@@ -130,18 +138,22 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
   const ruleCode=`b06-${suffix}`;
   const ids={genre:null,room:null,seat:null,showtime:null,pricingRule:null};
   try{
+    logStep('UI login start');
     await page.goto('/login');
     await page.getByLabel('Email').fill(adminEmail);
     await page.getByLabel('Mật khẩu').fill(adminPassword);
     await page.getByRole('button',{name:'Đăng nhập'}).click();
     await expect(page.getByRole('link',{name:'Vận hành'})).toBeVisible();
+    logStep('UI login complete');
     await page.getByRole('link',{name:'Vận hành'}).click();
     await expect(page.getByRole('heading',{name:'Quản lý danh mục'})).toBeVisible();
+    logStep('admin page loaded');
 
     const catalogSection=page.locator('section.admin-management')
       .filter({has:page.getByRole('heading',{name:'Quản lý danh mục'})});
     const catalogFormPanel=catalogSection.locator('.admin-layout > .panel')
       .filter({has:page.getByRole('heading',{name:/^(Thêm|Cập nhật) /})});
+    logStep('genre create start');
     await catalogSection.getByLabel('Loại danh mục').selectOption('genres');
     await catalogFormPanel.getByLabel('Tên thể loại').fill(genreName);
     await catalogFormPanel.getByRole('button',{name:'Thêm mới'}).click();
@@ -149,12 +161,15 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await expect(genreRow).toBeVisible();
     ids.genre=(await apiCall(api,'get','/genres?pageSize=100')).find(row=>row.name===genreName)?.id;
     expect(ids.genre).toBeTruthy();
+    logStep('genre create verified');
     await genreRow.getByRole('button',{name:'Sửa'}).click();
     await catalogFormPanel.getByLabel('Tên thể loại').fill(updatedGenreName);
     await catalogFormPanel.getByRole('button',{name:'Cập nhật'}).click();
     genreRow=page.getByRole('row').filter({hasText:updatedGenreName});
     await expect(genreRow).toBeVisible();
+    logStep('genre update verified');
 
+    logStep('room create start');
     await catalogSection.getByLabel('Loại danh mục').selectOption('rooms');
     const cinemas=await apiCall(api,'get','/cinemas?pageSize=100');
     expect(cinemas.length).toBeGreaterThan(0);
@@ -165,11 +180,14 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await expect(roomRow).toBeVisible();
     ids.room=(await apiCall(api,'get','/rooms?pageSize=100')).find(row=>row.name===roomName)?.id;
     expect(ids.room).toBeTruthy();
+    logStep('room created and ID verified');
     await roomRow.getByRole('button',{name:'Sơ đồ ghế'}).click();
     const roomEditor=page.locator('.room-editor');
     const seatGrid=roomEditor.getByRole('group',{name:`Sơ đồ ghế phòng ${roomName}`});
     await expect(seatGrid).toBeVisible();
+    logStep('room editor loaded');
     for(const width of [360,768,1280]){
+      logStep(`viewport check ${width}px start`);
       await page.setViewportSize({width,height:900});
       const viewport=await page.evaluate(()=>{
         const width=window.innerWidth;
@@ -198,19 +216,43 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
         viewport.scrollWidth,
         `admin room editor overflows at ${width}px: ${JSON.stringify(viewport.overflowingElements)}`,
       ).toBeLessThanOrEqual(viewport.clientWidth);
+      logStep(`viewport check ${width}px complete`);
     }
+    logStep('add seat A1 start');
     await seatGrid.getByRole('button',{name:'Thêm ghế A1'}).click();
     await expect(seatGrid.getByRole('button',{name:'A1, regular'})).toBeVisible();
+    logStep('save seat layout start');
     await roomEditor.getByRole('button',{name:'Lưu sơ đồ'}).click();
     await expect(roomEditor.getByText('Đã lưu và tải lại sơ đồ ghế thành công')).toBeVisible();
+    logStep('seat layout save verified');
     ids.seat=(await apiCall(api,'get',`/rooms/${ids.room}/seats`)).seats[0]?.id;
     expect(ids.seat).toBeTruthy();
+    logStep('seat ID verified');
 
     const operations=page.locator('.showtime-admin');
+    logStep('GET movies for showtime form start');
     const movies=(await apiCall(api,'get','/movies?pageSize=100')).items;
-    await operations.getByLabel('Phim').selectOption(movies[0].id);
+    logStep(`GET movies complete (${movies.length} results)`);
+    expect(movies.length,'The showtime form requires at least one movie').toBeGreaterThan(0);
+    await expect(operations).toBeVisible();
+    const movieSelect=operations.getByLabel('Phim');
+    logStep('waiting for showtime movie options');
+    await expect(movieSelect.locator('option').nth(1)).toBeAttached();
+    const movieOptionIds=await movieSelect.locator('option').evaluateAll(options=>options.map(option=>option.value));
+    const movieId=movies.find(movie=>movieOptionIds.includes(movie.id))?.id;
+    expect(movieId,`No API movie matches the showtime form options (${movieOptionIds.length} options)`).toBeTruthy();
+    logStep('movie option matched; selecting');
+    await movieSelect.selectOption(movieId);
+    logStep('movie selected');
+    logStep('selecting cinema');
     await operations.getByLabel('Cụm rạp').selectOption(cinemas[0].id);
-    await operations.getByLabel('Phòng').selectOption(ids.room);
+    logStep('cinema selected');
+    const roomSelect=operations.getByLabel('Phòng');
+    logStep('waiting for newly created room option');
+    await expect(roomSelect.locator(`option[value="${ids.room}"]`)).toHaveCount(1);
+    logStep('new room option available; selecting');
+    await roomSelect.selectOption(ids.room);
+    logStep('room selected');
     const startsAt=await page.evaluate(()=>{
       const date=new Date();
       date.setDate(date.getDate()+4);
@@ -220,42 +262,54 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     });
     await operations.getByLabel('Giờ bắt đầu').fill(startsAt);
     await operations.getByLabel('Giá cơ bản (VND)').fill('77001');
+    logStep('showtime create submit start');
     await operations.getByRole('button',{name:'Tạo suất chiếu'}).click();
     await expect(operations.getByText('Đã tạo suất chiếu thành công')).toBeVisible();
+    logStep('showtime create verified');
     ids.showtime=(await apiCall(api,'get','/operations/showtimes')).find(show=>show.room===roomName)?.id;
     expect(ids.showtime).toBeTruthy();
+    logStep('showtime ID verified');
     let showRow=operations.getByRole('row').filter({hasText:roomName});
     await showRow.getByRole('button',{name:'Sửa'}).click();
     await operations.getByLabel('Giá cơ bản (VND)').fill('77002');
     await operations.getByRole('button',{name:'Cập nhật'}).click();
     await expect(operations.getByText('Đã cập nhật suất chiếu thành công')).toBeVisible();
+    logStep('showtime update verified');
     showRow=operations.getByRole('row').filter({hasText:roomName});
     page.once('dialog',dialog=>dialog.accept());
     await showRow.getByRole('button',{name:'Xóa'}).click();
     await expect(showRow).toHaveCount(0);
+    logStep('showtime delete verified');
 
     const pricing=page.locator('.pricing-admin');
+    logStep('pricing rule create start');
     await pricing.getByLabel('Mã cấu hình').fill(ruleCode);
     await pricing.getByLabel('Tên cấu hình').fill(`B06 ${suffix}`);
     await pricing.getByLabel('Giá phụ trội (VND)').fill('1234');
     await pricing.getByRole('button',{name:'Thêm mới'}).click();
     let ruleRow=pricing.getByRole('row').filter({hasText:ruleCode});
     await expect(ruleRow).toBeVisible();
+    logStep('pricing rule row visible');
     ids.pricingRule=(await apiCall(api,'get','/pricing-rules')).find(rule=>rule.code===ruleCode)?.id;
     expect(ids.pricingRule).toBeTruthy();
+    logStep('pricing rule ID verified');
     await ruleRow.getByRole('button',{name:'Sửa'}).click();
     await pricing.getByLabel('Tên cấu hình').fill(`B06 ${suffix} edited`);
     await pricing.getByRole('button',{name:'Cập nhật'}).click();
     ruleRow=pricing.getByRole('row').filter({hasText:ruleCode});
     await expect(ruleRow).toContainText('edited');
+    logStep('pricing rule update verified');
     await ruleRow.getByRole('button',{name:'Tắt'}).click();
     await expect(ruleRow).toContainText('Đang tắt');
     await ruleRow.getByRole('button',{name:'Bật'}).click();
     await expect(ruleRow).toContainText('Đang bật');
+    logStep('pricing rule toggle verified');
     page.once('dialog',dialog=>dialog.accept());
     await ruleRow.getByRole('button',{name:'Xóa'}).click();
     await expect(ruleRow).toHaveCount(0);
+    logStep('pricing rule delete verified');
 
+    logStep('closing room editor');
     await roomEditor.getByRole('button',{name:'Đóng'}).click();
     await deleteIfPresent(api,`/seats/${ids.seat}`);
     ids.seat=null;
@@ -270,23 +324,37 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await genreRow.getByRole('button',{name:'Xóa'}).click();
     await expect(genreRow).toHaveCount(0);
     ids.genre=null;
+    logStep('UI fixture cleanup complete');
   }finally{
-    if(!ids.room)
+    logStep('finally cleanup start');
+    if(!ids.room){
+      logStep('cleanup lookup room ID');
       ids.room=(await apiCall(api,'get','/rooms?pageSize=100')).find(room=>room.name===roomName)?.id;
-    if(!ids.showtime&&ids.room)
+    }
+    if(!ids.showtime&&ids.room){
+      logStep('cleanup lookup showtime ID');
       ids.showtime=(await apiCall(api,'get','/operations/showtimes')).find(show=>show.room===roomName)?.id;
-    if(!ids.seat&&ids.room)
+    }
+    if(!ids.seat&&ids.room){
+      logStep('cleanup lookup seat ID');
       ids.seat=(await apiCall(api,'get',`/rooms/${ids.room}/seats`)).seats[0]?.id;
-    if(!ids.pricingRule)
+    }
+    if(!ids.pricingRule){
+      logStep('cleanup lookup pricing rule ID');
       ids.pricingRule=(await apiCall(api,'get','/pricing-rules')).find(rule=>rule.code===ruleCode)?.id;
-    if(!ids.genre)
+    }
+    if(!ids.genre){
+      logStep('cleanup lookup genre ID');
       ids.genre=(await apiCall(api,'get','/genres?pageSize=100'))
         .find(genre=>[genreName,updatedGenreName].includes(genre.name))?.id;
+    }
+    logStep('cleanup deleting fixtures');
     if(ids.showtime)await deleteIfPresent(api,`/showtimes/${ids.showtime}`);
     if(ids.seat)await deleteIfPresent(api,`/seats/${ids.seat}`);
     if(ids.room)await deleteIfPresent(api,`/rooms/${ids.room}`);
     if(ids.pricingRule)await deleteIfPresent(api,`/pricing-rules/${ids.pricingRule}`);
     if(ids.genre)await deleteIfPresent(api,`/genres/${ids.genre}`);
     await api.dispose();
+    logStep('finally cleanup complete');
   }
 });
