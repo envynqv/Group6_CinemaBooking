@@ -171,11 +171,33 @@ test('admin CRUD for catalog, seat layout, showtimes, and pricing rules',async({
     await expect(seatGrid).toBeVisible();
     for(const width of [360,768,1280]){
       await page.setViewportSize({width,height:900});
-      const viewport=await page.evaluate(()=>({
-        width:document.documentElement.clientWidth,
-        scrollWidth:document.documentElement.scrollWidth,
-      }));
-      expect(viewport.scrollWidth,`admin room editor overflows at ${width}px`).toBeLessThanOrEqual(viewport.width);
+      const viewport=await page.evaluate(()=>{
+        const width=window.innerWidth;
+        const overflowingElements=[document.documentElement,document.body,...document.body.querySelectorAll('*')]
+          .map(element=>{
+            const rect=element.getBoundingClientRect();
+            return {element,rect,overflow:Math.max(rect.right-width,element.scrollWidth-width)};
+          })
+          .filter(({rect,element})=>rect.right>width||element.scrollWidth>width)
+          .sort((a,b)=>b.overflow-a.overflow)
+          .slice(0,10)
+          .map(({element,rect})=>({
+            tag:element.tagName.toLowerCase(),
+            className:typeof element.className==='string'?element.className:element.className?.baseVal||'',
+            right:Math.round(rect.right),
+            scrollWidth:element.scrollWidth,
+          }));
+        return {
+          width,
+          clientWidth:document.documentElement.clientWidth,
+          scrollWidth:document.documentElement.scrollWidth,
+          overflowingElements,
+        };
+      });
+      expect(
+        viewport.scrollWidth,
+        `admin room editor overflows at ${width}px: ${JSON.stringify(viewport.overflowingElements)}`,
+      ).toBeLessThanOrEqual(viewport.clientWidth);
     }
     await seatGrid.getByRole('button',{name:'Thêm ghế A1'}).click();
     await expect(seatGrid.getByRole('button',{name:'A1, regular'})).toBeVisible();
