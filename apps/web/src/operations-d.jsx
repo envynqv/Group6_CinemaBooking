@@ -35,7 +35,7 @@ function Dashboard({user}){
         <div><span>Tỷ lệ lấp đầy</span><strong>{displayPercent(rate)}</strong></div>
       </div>
       <p className="d-muted">Doanh thu gồm vé và combo đã xác nhận, không gồm đơn đã hủy. Lấp đầy = ghế bán / tổng ghế của các suất đã mở bán.</p>
-      {stats.data.length>0?<><ResponsiveContainer width="100%" height={260}><BarChart data={stats.data.map(r=>({...r,label:r.title+' · '+r.cinema}))}><XAxis dataKey="label" hide/><YAxis/><Tooltip formatter={v=>money(v)}/><Bar dataKey="revenue" name="Doanh thu" fill="#f97316"/></BarChart></ResponsiveContainer>
+      {stats.data.length>0?<><div className="d-chart"><ResponsiveContainer width="100%" height={260}><BarChart data={stats.data.map(r=>({...r,label:r.title+' · '+r.cinema}))}><XAxis dataKey="label" hide/><YAxis/><Tooltip formatter={v=>money(v)}/><Bar dataKey="revenue" name="Doanh thu" fill="#f97316"/></BarChart></ResponsiveContainer></div>
         <div className="table-wrap"><table><thead><tr><th>Phim</th><th>Rạp</th><th>Suất</th><th>Đơn</th><th>Vé</th><th>Ghế</th><th>Lấp đầy</th><th>Doanh thu</th></tr></thead>
         <tbody>{stats.data.map(s=><tr key={s.movie_id+s.cinema_id}><td>{s.title}</td><td>{s.cinema}</td><td>{s.showtimes}</td><td>{s.bookings}</td><td>{s.tickets}</td><td>{s.capacity}</td><td>{displayPercent(s.occupancyRate)}</td><td>{money(s.revenue)}</td></tr>)}</tbody></table></div></>:<p>Không có suất chiếu phù hợp.</p>}
     </>}
@@ -157,6 +157,11 @@ export function OperationsD({user}){
         </>}
       </>}
     </Card>
-    {manager&&<><Dashboard user={user}/><h2>Suất chiếu</h2><ErrorText error={shows.error}/><Card className="table-wrap"><table><thead><tr><th>Phim</th><th>Giờ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{shows.data?.map(s=><tr key={s.id}><td>{s.title}</td><td>{dateTime(s.starts_at)}</td><td>{showStatus[s.status]||s.status}</td><td>{s.status!=='completed'&&<Button disabled={busy} onClick={()=>updateShow(s)}>Chuyển trạng thái</Button>}<ActionFeedback feedback={feedback} section="showtimes" target={s.id}/></td></tr>)}</tbody></table></Card></>}
+    {manager&&<>
+      <Dashboard user={user}/>
+      <h2>Suất chiếu</h2>
+      <ErrorText error={shows.error}/>
+      <Card><div className="table-wrap"><table><thead><tr><th>Phim</th><th>Giờ</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{shows.data?.map(s=><tr key={s.id}><td>{s.title}</td><td>{dateTime(s.starts_at)}</td><td>{showStatus[s.status]||s.status}</td><td>{s.status!=='completed'&&<Button disabled={busy} onClick={()=>updateShow(s)}>Chuyển trạng thái</Button>}<ActionFeedback feedback={feedback} section="showtimes" target={s.id}/></td></tr>)}</tbody></table></div></Card>
+    </>}
   </>;
 }

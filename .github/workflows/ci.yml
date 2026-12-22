@@ -16,6 +16,7 @@ jobs:
       - run: node scripts/setup-env.mjs
       - run: docker compose up -d --build
         env:
+          GENERAL_RATE_LIMIT: 1000
           STRICT_RATE_LIMIT: 120
       - run: |
           for i in $(seq 1 60); do

@@ -40,6 +40,7 @@ services:
       <<: *env
       SERVICE_PRIVATE_KEY: ${SERVICE_PRIVATE_KEY:?run node scripts/setup-env.mjs}
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/cinema_core
+      GENERAL_RATE_LIMIT: ${GENERAL_RATE_LIMIT:-180}
       STRICT_RATE_LIMIT: ${STRICT_RATE_LIMIT:-12}
       PORT: 3000
     ports: ["3000:3000"]

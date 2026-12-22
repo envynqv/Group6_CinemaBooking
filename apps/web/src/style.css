@@ -29,3 +29,5 @@ main{min-width:0}
   .section-title h2{margin-bottom:4px}
   .show>.btn{width:100%}
 }
+
+.table-wrap{width:100%;min-width:0;max-width:100%;overflow-x:auto}
