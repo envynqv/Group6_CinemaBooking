@@ -11,6 +11,7 @@ export default defineConfig({
       'tests/booking.component.test.jsx',
       'tests/account.component.test.jsx',
       'tests/api.client.test.js',
+      'tests/task-b03.db.test.js',
       'tests/task-d.db.test.js',
     ],
     coverage: {

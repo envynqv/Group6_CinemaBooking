@@ -15,6 +15,9 @@ jobs:
       - run: npm audit --audit-level=high
       - run: node scripts/setup-env.mjs
       - run: docker compose up -d --build
+        env:
+          GENERAL_RATE_LIMIT: 1000
+          STRICT_RATE_LIMIT: 120
       - run: |
           for i in $(seq 1 60); do
             if curl -fsS http://localhost:3000/health && curl -fsS http://localhost:3001/health && curl -fsS http://localhost:3002/health && curl -fsS http://localhost:5173; then exit 0; fi

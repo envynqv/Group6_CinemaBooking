@@ -5,6 +5,10 @@
 .d-metrics span{display:block;color:#b9c5d9;font-size:.85rem}
 .d-metrics strong{display:block;margin-top:8px;font-size:clamp(1.05rem,2vw,1.5rem);overflow-wrap:anywhere}
 .d-muted{font-size:.86rem;color:#aebcd1}
+.d-chart{width:100%;max-width:100%;min-width:0;overflow:hidden}
+.d-chart .recharts-tooltip-wrapper{max-width:calc(100vw - 48px);overflow:hidden}
+.d-chart .recharts-default-tooltip{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+.d-chart .recharts-tooltip-label{white-space:normal;overflow-wrap:anywhere}
 
 /* Keep check-in feedback visible at its point of action. */
 .d-feedback{

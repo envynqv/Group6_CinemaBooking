@@ -70,7 +70,7 @@ Dừng: `Ctrl+C`, sau đó `docker compose down`. Chỉ trên môi trường dem
 2. Thử thanh toán thất bại rồi thành công; ghế được giữ đến khi hết hạn, không tự nhả ngay khi thanh toán thất bại (theo sheet Hợp đồng C-D).
 3. Tra cứu mã đặt chỗ; hủy vé guest bằng mã + email trước giờ chiếu ít nhất 2 giờ; customer hủy trong trang chi tiết thuộc tài khoản mình.
 4. Đăng ký → Mailpit → nhập mã xác thực → đăng nhập → đặt vé → lịch sử.
-5. Admin: tạo danh mục ở trang vận hành (form JSON kỹ thuật) hoặc Swagger. Manager chuyển trạng thái suất chiếu và xem thống kê rạp. Staff nhập mã QR/mã đặt chỗ để check-in (từ 30 phút trước giờ chiếu đến hết suất, không check-in trùng).
+5. Admin: quản lý danh mục, sơ đồ ghế và tạo/sửa/xóa suất chiếu ở trang vận hành; suất chiếu chỉ xóa được khi chưa có đơn đặt vé hoặc vé đã bán. Manager chuyển trạng thái suất chiếu và xem thống kê rạp. Staff nhập mã QR/mã đặt chỗ để check-in (từ 30 phút trước giờ chiếu đến hết suất, không check-in trùng).
 
 ## 3. Cấu trúc
 
@@ -127,7 +127,7 @@ Bộ test integration tạo giữ ghế/đặt chỗ, không chạy trên dữ l
 - Giá phụ trội VIP 25.000, đôi 80.000, 3D 30.000, IMAX 60.000, từ 18h thêm 10.000 VND; là giả định demo, chưa phải bảng giá cấu hình đủ. Giữ ghế 5 phút, hủy trước 2 giờ, check-in trong khoảng đã nêu. Ghế đôi là một đơn vị đặt vé (cần thống nhất sức chứa).
 - SSR dùng Express tạo HTML an toàn cho trang chia sẻ phim, không dùng framework full stack. Chưa đo so sánh CSR/SSR.
 - Refresh cookie Secure=false chỉ dành local HTTP; production cần HTTPS, cùng site và cấu hình origin/cookie đúng. Secret cần được tách và quản trị theo service khi triển khai thật. Không log secrets.
-- Các phần còn thiếu/đang ở mức MVP: full UI CRUD/seat editor, quản lý bảng giá, mật khẩu/phiên nâng cao, phân trang UI hoàn chỉnh, quản lý user/booking đầy đủ, thống kê lấp đầy/chi tiết thời gian, tài liệu OpenAPI response đầy đủ, Knex migration versioned, kiểm thử độ phủ & tải, kiểm tra WCAG, cloud deployment và báo cáo/video thật. Xem checklist chi tiết.
+- Các phần còn thiếu/đang ở mức MVP: full UI CRUD/seat editor, quản lý bảng giá, mật khẩu/phiên nâng cao, quản lý user/booking đầy đủ, thống kê lấp đầy/chi tiết thời gian, tài liệu OpenAPI response đầy đủ, kiểm thử độ phủ & tải, kiểm tra WCAG, cloud deployment và báo cáo/video thật. Migration Knex có version, gồm schema `pricing_rules`; seed an toàn khi chạy lại. Trang công khai hỗ trợ tìm/lọc và phân trang phim, suất chiếu. Xem checklist chi tiết.
 - Chưa có lockfile vì dependency không có trong cache và môi trường không có Internet/Docker. Node syntax check không thay cho chạy build, test API/DB, hoặc audit bảo mật.
 
 
@@ -155,6 +155,16 @@ Chỉ cập nhật bảng sau khi có kết quả chạy thực tế trên phiê
 | Kiểm thử bảo mật mục 3.1 | Chưa cập nhật | [Bảng kết quả] |
 | Responsive 360 / 768 / 1280 px | Chưa cập nhật | [Ảnh hoặc kết quả test] |
 | EXPLAIN ANALYZE, Lighthouse, CSR/SSR | Chưa cập nhật | [Kết quả đo] |
+
+B05 — `EXPLAIN (ANALYZE, BUFFERS)` trên PostgreSQL 17 / `cinema_core`, chỉ SELECT trong transaction read-only; dữ liệu demo hiện có: 3 phim và 9 suất chiếu. Thời gian thực tế (ms):
+
+| Truy vấn | Trước | Sau | Kế hoạch sau |
+|---|---:|---:|---|
+| Tìm phim `title ILIKE '%Hành trình%'` (1 kết quả) | 0.141; 4 buffer hits | 0.109; 4 buffer hits | Seq Scan |
+| Suất chiếu `on_sale`, trong tương lai (6 kết quả) | 0.078; 40 buffer hits | 0.199; 28 buffer hits | Seq Scan + sort |
+| Lọc `3D`, ngày địa phương hiện tại, giờ 10 (0 kết quả) | 0.050; 2 buffer hits | 0.054; 1 buffer hit | Seq Scan |
+
+Với bảng demo nhỏ, PostgreSQL chọn Seq Scan thay vì các index mới; chênh lệch dưới mili giây không chứng minh tăng tốc (truy vấn danh sách suất còn dao động chậm hơn). Các index trigram, thể loại, giờ/ngày địa phương và lịch chiếu công khai được thêm để phục vụ quy mô dữ liệu lớn hơn; cần đo lại với tập dữ liệu đại diện trước khi kết luận hiệu năng.
 
 Bảng tự đánh giá chính thức được trình bày trong báo cáo PDF và biểu mẫu nộp bài theo 5 tiêu chí đầu của mục 4.2. README không thay thế báo cáo.
 
